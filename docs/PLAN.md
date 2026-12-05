@@ -1,6 +1,8 @@
 # Escriba — Plan del proyecto
 
-> Estado: **Fase 0 completada** (2026-12-05): esqueleto Tauri 2 + React + Tailwind/shadcn, Vitest, ESLint, CI. Compila en Windows.
+> Estado (2026-12-05): **Fase 0 completada** y publicada. **Fase 1 implementada**: núcleo,
+> audio en Rust, Groq, TXT/SRT y pantalla de desarrollo. Falta la prueba con audio real.
+> Limitación conocida: puede repetirse texto en los cortes entre trozos (se resolverá cortando en silencios, Fase 3).
 
 ## 1. Visión
 
@@ -111,15 +113,35 @@ Verificado en diciembre de 2026 con fuentes oficiales. (nv) = no verificado: hay
 - Los **créditos únicos** van detrás de las cuotas recurrentes, para no gastarlos mientras haya cuota gratuita que se renueva.
 - Mostrar un **aviso de privacidad** antes de activar proveedores que entrenan con los datos.
 
+### 5.1 Experiencia del usuario final (decidido 2026-12-05)
+
+Principio: **valor primero, configuración después**. El usuario no debe saber qué es una API key
+para transcribir.
+
+1. **Por defecto: modelo local.** Instalar → arrastrar audio → transcribir. Sin cuentas ni claves.
+2. **"Modo rápido" opcional (nube)**, sin tecnicismos ("Groq", "API key" no aparecen en la UI
+   principal). Asistente guiado: abre la página del proveedor, instrucciones paso a paso, detección
+   de la clave en el portapapeles y **validación inmediata** con una petición de prueba. La app lo
+   sugiere según el hardware ("en tu equipo, 1 h de audio ≈ 40 min en local o ≈ 2 min en modo rápido").
+3. **Puter.js**: experimento en la Fase 3 (login de un clic, el usuario paga su cuota). Requiere
+   una prueba de concepto en Tauri, límites reales y revisión de privacidad.
+4. **OpenRouter (OAuth PKCE)**, más adelante: login de un clic para quien prefiera pagar
+   céntimos por máxima calidad.
+
+Descartado: **Google OAuth + Gemini** (no está claro si la cuota se cobra al usuario o al
+desarrollador; exige verificación de Google; límite de 100 usuarios sin verificar), y
+**clave compartida dentro de la app** (cualquiera puede extraerla, la cuota es única para todos
+y va contra las condiciones de los proveedores).
+
 ## 6. Hoja de ruta
 
 | Fase | Contenido | Plataformas |
 |---|---|---|
 | 0 | Repo, Tauri + React, CI básico, estructura de carpetas, licencia | — |
 | 1 | Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
-| 2 | Motor local whisper.cpp (descarga de modelos, GPU) + transformers.js en web | Windows + Web |
-| 3 | ProviderRouter completo con fallback + más proveedores + DOCX/PDF/VTT | Windows + Web |
-| 4 | Persistencia, reanudación, gestión segura de claves, pulido UI → **MVP** | Windows + Web |
+| 2 | Motor local whisper.cpp (descarga de modelos, GPU) + transformers.js en web → **experiencia por defecto, sin claves** | Windows + Web |
+| 3 | ProviderRouter completo con fallback + más proveedores (+ prueba de concepto de Puter.js) + DOCX/PDF/VTT + cortes en silencios | Windows + Web |
+| 4 | Persistencia, reanudación, gestión segura de claves, **asistente "Modo rápido"**, pulido UI → **MVP** | Windows + Web |
 | 5 | Android (modelos pequeños, permisos, background) | Android |
 | 6 | Builds macOS / Linux en GitHub Actions, publicación de releases | macOS, Linux |
 | 7 | iOS (requiere cuenta Apple para publicar) | iOS |
