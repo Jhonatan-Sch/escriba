@@ -1,6 +1,6 @@
 # Escriba — Plan del proyecto
 
-> Estado: **planificación** (2026-12-05). Nada implementado aún.
+> Estado: **Fase 0 completada** (2026-12-05): esqueleto Tauri 2 + React + Tailwind/shadcn, Vitest, ESLint, CI. Compila en Windows.
 
 ## 1. Visión
 

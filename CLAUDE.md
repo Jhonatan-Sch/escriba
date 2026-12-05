@@ -4,7 +4,9 @@ App de código abierto para transcribir audio/video a texto (TXT, DOCX, PDF, SRT
 modelos de IA gratuitos en la nube + modelo local, con fallback automático entre proveedores.
 
 - Plan completo, arquitectura y hoja de ruta: [docs/PLAN.md](docs/PLAN.md)
-- Estado actual: planificación, sin código.
+- Estado actual: Fase 0 (esqueleto) completada; pendiente publicar el repo en GitHub.
+- Comandos: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm tauri dev`.
+- Regla de arquitectura: `src/core/` no importa Tauri ni React (lo verifica ESLint).
 
 ## Reglas de trabajo
 
