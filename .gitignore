@@ -1,0 +1,32 @@
+# Dependencias y compilación
+node_modules
+dist
+dist-ssr
+coverage
+src-tauri/target
+src-tauri/gen/schemas
+
+# Secretos / entorno
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / SO
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.sw?
+*.local
+.claude/settings.local.json
+*.tsbuildinfo

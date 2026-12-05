@@ -1,0 +1,141 @@
+# Escriba — Plan del proyecto
+
+> Estado: **planificación** (2026-12-05). Nada implementado aún.
+
+## 1. Visión
+
+Aplicación **de código abierto** tipo TurboScribe para transcribir audio y video a texto
+(TXT, DOCX, PDF, SRT, VTT), pensada como **programa** (escritorio y móvil) y con versión web.
+
+Principios:
+- **Gratis para el usuario**: usa cuotas gratuitas de proveedores de IA y un modelo local.
+- **Sin servidor propio** ("trae tu propia clave"): cada usuario configura sus claves gratuitas;
+  sin claves, todo funciona con el modelo local.
+- **Audios largos sin problemas** (30 min, 1 h o más): troceado, cola persistente y reanudación.
+- **Fallback automático entre proveedores**: si se agota la cuota de uno, se continúa con el siguiente.
+
+## 2. Alcance del MVP
+
+Incluye:
+- Importar archivo de audio/video (mp3, m4a, wav, flac, ogg, mp4, mkv, mov, webm).
+- Transcripción con cadena de proveedores configurable + modelo local.
+- Progreso por trozo, pausa/reanudar, recuperación tras cerrar la app.
+- Exportar a TXT, DOCX, PDF, SRT, VTT.
+- Gestión de claves de API (guardadas de forma segura en el dispositivo).
+
+Fuera del MVP (fases posteriores): identificación de hablantes, editor sincronizado con el audio,
+resumen/traducción con LLM, historial avanzado, transcripción en tiempo real.
+
+## 3. Stack tecnológico
+
+| Pieza | Tecnología | Notas |
+|---|---|---|
+| Shell multiplataforma | **Tauri 2** | Windows, macOS, Linux, Android, iOS desde un solo código |
+| UI | **React + TypeScript + Vite** | Mismo frontend para app y web |
+| Estilos | Tailwind CSS + shadcn/ui | Componentes copiados al proyecto (editables) |
+| Núcleo (lógica) | **TypeScript** | Cola, enrutador de proveedores, unión de trozos, exportación |
+| Motor local (app) | **whisper.cpp** vía `whisper-rs` (Rust) | GPU por Vulkan/CUDA en PC; modelos pequeños en móvil |
+| Motor local (web) | **transformers.js** + WebGPU | Más lento; fallback en navegador |
+| Decodificación audio | `symphonia` (Rust) en app; WebAudio/ffmpeg.wasm en web | Sin dependencia de ffmpeg instalado |
+| Exportación | `docx`, `pdf-lib` (JS) | Generado en el dispositivo |
+| Persistencia | SQLite (plugin Tauri) en app; IndexedDB en web | Cola de trabajos y transcripciones |
+| Claves | Stronghold / keychain del SO en app; almacenamiento local cifrado en web | |
+| CI/CD | GitHub Actions | Builds de todas las plataformas (macOS/iOS en runners de GitHub) |
+| Hosting web | GitHub Pages o Cloudflare Pages | Gratis, sitio estático |
+
+Lenguajes a aprender: **TypeScript** (≈85–90 % del código) y **Rust** (motor local y audio).
+
+## 4. Arquitectura
+
+```
+┌──────────────────────── UI (React) ────────────────────────┐
+│  Importar · Cola/progreso · Ajustes (claves, prioridad) ·  │
+│  Vista de transcripción · Exportar                         │
+└───────────────┬────────────────────────────────────────────┘
+                │
+┌───────────────▼──────────── Núcleo (TypeScript) ───────────┐
+│  JobManager ── cola persistente de trabajos y trozos       │
+│  Chunker ───── audio → 16 kHz mono → trozos con solape     │
+│  ProviderRouter ── cadena de prioridad + estado de cuotas  │
+│  Merger ────── une trozos, corrige tiempos, quita solapes  │
+│  Exporters ─── TXT · DOCX · PDF · SRT · VTT                │
+└───────┬───────────────────────────────┬────────────────────┘
+        │ interfaz Provider             │ interfaz Platform
+┌───────▼─────────┐            ┌────────▼──────────────────────┐
+│ Adaptadores     │            │ App (Tauri/Rust): whisper.cpp,│
+│ nube: Groq,     │            │   symphonia, SQLite, keychain │
+│ Gemini, ...     │            │ Web: transformers.js, WebAudio│
+└─────────────────┘            │   IndexedDB                   │
+                               └───────────────────────────────┘
+```
+
+### 4.1 Flujo de un trabajo
+1. El usuario importa un archivo → se crea un **Job**.
+2. **Chunker**: decodifica, remuestrea a 16 kHz mono y corta en trozos de ~5–10 min
+   con ~2–5 s de solape (idealmente cortando en silencios). Se comprimen para respetar
+   el tamaño máximo por petición de cada proveedor.
+3. Cada trozo es una **tarea** persistida (`pendiente → en curso → hecha / fallida`).
+4. **ProviderRouter** asigna cada tarea al primer proveedor disponible de la cadena.
+5. **Merger** desplaza las marcas de tiempo de cada trozo y elimina el texto duplicado del solape.
+6. Se guarda la transcripción y se puede exportar.
+
+### 4.2 Fallback de proveedores
+- Interfaz común: `transcribe(chunk, opciones) → { segmentos[{inicio, fin, texto}], idioma }`.
+- Cadena configurable, ej.: `Groq → Gemini → Cloudflare → … → Local`.
+- Ante **cuota agotada** (HTTP 429 o equivalente): el proveedor queda en *enfriamiento*
+  hasta la hora de reinicio que indique (`retry-after`, cabeceras de rate-limit) y la tarea
+  pasa al siguiente proveedor.
+- Ante error transitorio (5xx, red): reintento con espera exponencial, luego fallback.
+- El modelo **local** es siempre el último eslabón → la transcripción nunca se queda bloqueada.
+- Se registra qué proveedor transcribió cada trozo (visible para el usuario).
+
+## 5. Proveedores gratuitos
+
+Verificado en diciembre de 2026 con fuentes oficiales. (nv) = no verificado: hay que probarlo al implementar.
+
+| # | Proveedor | Gratuidad | Límites clave | Timestamps | Notas |
+|---|---|---|---|---|---|
+| 1 | **Groq** (whisper-large-v3-turbo / v3) | Recurrente | 20 RPM, 2.000 RPD, 2 h audio/hora, 8 h/día, ≤25 MB por archivo | Segmento + palabra | 429 + `retry-after`, `x-ratelimit-*`. ¿Tarjeta? (nv) |
+| 2 | **Cloudflare Workers AI** (whisper-large-v3-turbo) | Recurrente diaria | 10.000 Neurons/día ≈ 200 min/día, reinicio 00:00 UTC | Segmentos + VTT | Tamaño máx. y formato de error (nv) |
+| 3 | **Google Gemini** Flash / Flash-Lite | Recurrente | RPM/RPD solo visibles en AI Studio (nv), inline ≤20 MB | **No estructurados** | ⚠️ El free tier usa los datos para entrenar: avisar al usuario |
+| 4 | **ElevenLabs Scribe** | Mensual | 4,5 h/mes batch | (nv) | Alta calidad |
+| 5 | **Deepgram** Nova-3 | Crédito único $200, sin tarjeta | ≈775 h en total | Palabra | No caduca |
+| 6 | AssemblyAI ($50) · Speechmatics ($100) · Gladia (50 €) | Crédito único | — | (nv) | Opcionales. Gladia entrena con los datos por defecto |
+| 7 | **Local** (whisper.cpp) | Ilimitado | Depende del hardware | Segmento + palabra | Siempre el último eslabón |
+
+**Descartados:** OpenAI (sin nivel gratuito), Mistral Voxtral (el plan Free no da acceso a la API, devuelve 402), Hugging Face (sin créditos gratuitos), Google Cloud STT (exige tarjeta), Azure F0 (solo tiempo real con 1 conexión a la vez, no transcribe archivos).
+
+**Implicaciones de diseño:**
+- **Trozos de ≤25 MB**, el límite de Groq. Con audio comprimido (p. ej. Opus/MP3 de 16 kHz mono), 10 minutos ocupan bastante menos de 25 MB.
+- Los proveedores **sin timestamps fiables** (Gemini) sirven para TXT/DOCX/PDF, pero no para SRT/VTT. El router debe conocer las *capacidades* de cada proveedor.
+- Los **créditos únicos** van detrás de las cuotas recurrentes, para no gastarlos mientras haya cuota gratuita que se renueva.
+- Mostrar un **aviso de privacidad** antes de activar proveedores que entrenan con los datos.
+
+## 6. Hoja de ruta
+
+| Fase | Contenido | Plataformas |
+|---|---|---|
+| 0 | Repo, Tauri + React, CI básico, estructura de carpetas, licencia | — |
+| 1 | Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
+| 2 | Motor local whisper.cpp (descarga de modelos, GPU) + transformers.js en web | Windows + Web |
+| 3 | ProviderRouter completo con fallback + más proveedores + DOCX/PDF/VTT | Windows + Web |
+| 4 | Persistencia, reanudación, gestión segura de claves, pulido UI → **MVP** | Windows + Web |
+| 5 | Android (modelos pequeños, permisos, background) | Android |
+| 6 | Builds macOS / Linux en GitHub Actions, publicación de releases | macOS, Linux |
+| 7 | iOS (requiere cuenta Apple para publicar) | iOS |
+| 8+ | Hablantes, editor sincronizado, resumen/traducción con LLM | Todas |
+
+## 7. Forma de trabajo
+
+- Claude actúa como **orquestador**: planifica, define tareas acotadas y revisa.
+- La implementación se delega a subagentes de modelos más ligeros (Sonnet / Haiku).
+- Se usan skills cuando aportan (exportación docx/pdf, ejecutar la app, code review por fase).
+- No se avanza de fase sin el visto bueno del autor.
+
+## 8. Decisiones abiertas
+
+- [x] Licencia: **Apache-2.0** (permisiva + protección de patentes, compatible con la App Store de iOS; la misma que usa Tauri).
+- [x] Nombre: **Escriba**. (Repo en GitHub: se crea en la Fase 0.)
+- [x] UI: **Tailwind CSS + shadcn/ui**.
+- [x] Modelos por defecto: PC con GPU → large-v3-turbo q5 (~550 MB); PC sin GPU → small; móvil → base (tiny en equipos modestos). Se descargan en el primer uso; no van en el instalador.
+- [x] Lista y orden por defecto de proveedores: orden de la sección 5, confirmado por el autor (2026-12-05).
