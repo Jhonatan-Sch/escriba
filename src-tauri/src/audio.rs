@@ -459,6 +459,27 @@ pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
     fs::write(&path, contents).map_err(|e| format!("No se pudo guardar el archivo: {e}"))
 }
 
+/// Tamaño máximo de archivo que `read_file_bytes` entrega al WebView.
+const MAX_READ_BYTES: u64 = 500 * 1024 * 1024;
+
+/// Lee un archivo completo como bytes (fallback de decodificación en el WebView).
+#[tauri::command]
+pub async fn read_file_bytes(path: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = fs::metadata(&path).map_err(|e| format!("No se pudo abrir el archivo: {e}"))?;
+        if !meta.is_file() {
+            return Err("La ruta no es un archivo.".to_string());
+        }
+        if meta.len() > MAX_READ_BYTES {
+            return Err("El archivo supera los 500 MB y no se puede decodificar en la app.".into());
+        }
+        let bytes = fs::read(&path).map_err(|e| format!("No se pudo leer el archivo: {e}"))?;
+        Ok(Response::new(bytes))
+    })
+    .await
+    .map_err(|e| format!("La tarea de lectura falló: {e}"))?
+}
+
 // ---------------------------------------------------------------- Tests
 
 #[cfg(test)]

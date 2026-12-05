@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AudioSource } from "@/core";
+import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS } from "../extensions";
 import type { FileRef, Platform } from "../index";
 
@@ -12,6 +13,18 @@ interface PreparedAudio {
 /** Nombre del archivo a partir de una ruta (Windows o POSIX). */
 function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
+}
+
+/** Extensiones que symphonia no decodifica (Opus): se decodifican con WebView2. */
+const WEBVIEW_DECODE_EXTENSIONS = new Set(["opus", "webm"]);
+
+/** Decodifica en el WebView leyendo el archivo como bytes desde Rust. */
+async function openViaWebView(
+  path: string,
+  onProgress?: (fraction: number) => void,
+): Promise<AudioSource> {
+  const bytes = await invoke<ArrayBuffer>("read_file_bytes", { path });
+  return decodeToSource(bytes, onProgress);
 }
 
 /** Implementación de Platform para escritorio: decodificación y lectura de trozos en Rust. */
@@ -30,12 +43,23 @@ export const tauriPlatform: Platform = {
     if (file.kind !== "path") {
       throw new Error("La versión de escritorio necesita una ruta de archivo.");
     }
+    const ext = file.path.split(".").pop()?.toLowerCase() ?? "";
+    if (WEBVIEW_DECODE_EXTENSIONS.has(ext)) return openViaWebView(file.path, onProgress);
     const channel = new Channel<number>();
     if (onProgress) channel.onmessage = onProgress;
-    const prepared = await invoke<PreparedAudio>("prepare_audio", {
-      path: file.path,
-      onProgress: channel,
-    });
+    let prepared: PreparedAudio;
+    try {
+      prepared = await invoke<PreparedAudio>("prepare_audio", {
+        path: file.path,
+        onProgress: channel,
+      });
+    } catch (e) {
+      // Códec no soportado por symphonia (p. ej. Opus dentro de .ogg): probar con el WebView.
+      if (typeof e === "string" && /códec|codec|no soportado/i.test(e)) {
+        return openViaWebView(file.path, onProgress);
+      }
+      throw e;
+    }
     const { id } = prepared;
     return {
       durationSec: prepared.durationSec,

@@ -13,7 +13,8 @@ pub fn run() {
             audio::prepare_audio,
             audio::read_chunk,
             audio::release_audio,
-            audio::write_text_file
+            audio::write_text_file,
+            audio::read_file_bytes
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
