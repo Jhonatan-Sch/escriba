@@ -25,6 +25,19 @@ export interface ProviderCapabilities {
   maxBytes: number;
 }
 
+/**
+ * Audio ya preparado por la plataforma: decodificado, en mono y a 16 kHz.
+ * El núcleo solo pide trozos por tiempo; no sabe si vienen de Rust o del navegador.
+ */
+export interface AudioSource {
+  /** Duración total en segundos. */
+  durationSec: number;
+  /** Devuelve el tramo [startSec, endSec) como WAV PCM 16-bit mono 16 kHz. */
+  readChunk(startSec: number, endSec: number): Promise<Blob>;
+  /** Libera recursos (archivos temporales, memoria). */
+  release(): Promise<void>;
+}
+
 /** Proveedor de transcripción (nube o local). */
 export interface Provider {
   id: string;

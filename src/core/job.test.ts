@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from "vitest";
+import { JobAbortedError, runJob } from "./job";
+import type { JobProgress } from "./job";
+import { FatalProviderError, RateLimitError, TransientError } from "./errors";
+import type { AudioSource, Provider, TranscriptionResult } from "./types";
+
+const source = (durationSec: number, size = 10): AudioSource => ({
+  durationSec,
+  readChunk: vi.fn(async () => new Blob([new Uint8Array(size)])),
+  release: async () => {},
+});
+
+/** Proveedor falso: cada llamada devuelve un segmento "c<n>" en t=1..2. */
+const fakeProvider = (
+  behavior: (call: number) => TranscriptionResult | Error = (n) => ({
+    segments: [{ start: 1, end: 2, text: `c${n}` }],
+    language: "es",
+    provider: "fake",
+  }),
+  maxBytes = 1000,
+): Provider & { calls: number } => {
+  const p = {
+    id: "fake",
+    capabilities: { timestamps: true, maxBytes },
+    calls: 0,
+    async transcribe() {
+      const r = behavior(p.calls++);
+      if (r instanceof Error) throw r;
+      return r;
+    },
+  };
+  return p;
+};
+
+const okRes = (text: string): TranscriptionResult => ({
+  segments: [{ start: 1, end: 2, text }],
+  provider: "fake",
+});
+
+describe("runJob", () => {
+  it("caso feliz con 3 trozos", async () => {
+    const events: JobProgress[] = [];
+    const r = await runJob({
+      source: source(1500),
+      provider: fakeProvider(),
+      onProgress: (p) => events.push(p),
+      sleep: async () => {},
+    });
+    expect(r.segments.map((s) => s.text)).toEqual(["c0", "c1", "c2"]);
+    expect(r.segments.map((s) => s.start)).toEqual([1, 598, 1195]);
+    expect(r.chunks).toHaveLength(3);
+    expect(r.chunks[1]).toEqual({ index: 1, start: 597, end: 1197, provider: "fake" });
+    expect(r.language).toBe("es");
+    expect(events.map((e) => e.completedChunks)).toEqual([0, 1, 2]);
+    expect(events[0]).toMatchObject({ totalChunks: 3, currentChunk: 0, status: "transcribing" });
+  });
+
+  it("reintenta errores transitorios con espera exponencial", async () => {
+    const sleep = vi.fn(async () => {});
+    const p = fakeProvider((n) => (n < 3 ? new TransientError("5xx", "fake") : okRes("ok")));
+    const r = await runJob({ source: source(100), provider: p, sleep });
+    expect(r.segments[0].text).toBe("ok");
+    expect((sleep.mock.calls as unknown as number[][]).map((c) => c[0])).toEqual([
+      1000, 2000, 4000,
+    ]);
+  });
+
+  it("propaga el transitorio tras 3 reintentos", async () => {
+    const p = fakeProvider(() => new TransientError("5xx", "fake"));
+    await expect(
+      runJob({ source: source(100), provider: p, sleep: async () => {} }),
+    ).rejects.toBeInstanceOf(TransientError);
+    expect(p.calls).toBe(4);
+  });
+
+  it("rate limit corto: espera retryAfterSec y reintenta", async () => {
+    const sleep = vi.fn(async () => {});
+    const events: JobProgress[] = [];
+    const p = fakeProvider((n) => (n === 0 ? new RateLimitError("429", "fake", 12) : okRes("ok")));
+    await runJob({ source: source(100), provider: p, sleep, onProgress: (e) => events.push(e) });
+    expect(sleep).toHaveBeenCalledWith(12000);
+    expect(events.some((e) => e.status === "waiting" && e.waitSec === 12)).toBe(true);
+  });
+
+  it("rate limit largo propaga", async () => {
+    const p = fakeProvider(() => new RateLimitError("429", "fake", 120));
+    const sleep = vi.fn(async () => {});
+    await expect(runJob({ source: source(100), provider: p, sleep })).rejects.toBeInstanceOf(
+      RateLimitError,
+    );
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("trozo mayor que maxBytes -> FatalProviderError", async () => {
+    await expect(
+      runJob({ source: source(100, 5000), provider: fakeProvider(undefined, 1000) }),
+    ).rejects.toBeInstanceOf(FatalProviderError);
+  });
+
+  it("abort lanza JobAbortedError", async () => {
+    const ctl = new AbortController();
+    const p = fakeProvider((n) => {
+      if (n === 0) ctl.abort();
+      return okRes("x");
+    });
+    await expect(
+      runJob({ source: source(1500), provider: p, signal: ctl.signal, sleep: async () => {} }),
+    ).rejects.toBeInstanceOf(JobAbortedError);
+    expect(p.calls).toBe(1);
+  });
+});

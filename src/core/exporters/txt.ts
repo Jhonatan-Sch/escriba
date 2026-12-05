@@ -1,0 +1,24 @@
+import type { Segment } from "../types";
+
+/** Pausa (s) a partir de la cual se abre un párrafo nuevo. */
+const PARAGRAPH_GAP_SEC = 2;
+
+/** Texto plano: segmentos unidos en párrafos separados por línea en blanco. */
+export function toTxt(segments: Segment[]): string {
+  const paragraphs: string[] = [];
+  let current: string[] = [];
+  let prevEnd: number | undefined;
+
+  for (const seg of segments) {
+    const text = seg.text.trim();
+    if (!text) continue;
+    if (prevEnd !== undefined && seg.start - prevEnd > PARAGRAPH_GAP_SEC && current.length) {
+      paragraphs.push(current.join(" "));
+      current = [];
+    }
+    current.push(text);
+    prevEnd = seg.end;
+  }
+  if (current.length) paragraphs.push(current.join(" "));
+  return paragraphs.join("\n\n");
+}
