@@ -1,7 +1,7 @@
 # Escriba — Plan del proyecto
 
 > Estado (2026-12-05): **Fase 0 completada** y publicada. **Fase 1 implementada**: núcleo,
-> audio en Rust, Groq, TXT/SRT y pantalla de desarrollo. Falta la prueba con audio real.
+> audio en Rust, Groq, TXT/SRT y pantalla de desarrollo. Probada con audio real (música 2 min, voz 19 min en 2 trozos). Opus pendiente de prueba.
 > Limitación conocida: puede repetirse texto en los cortes entre trozos (se resolverá cortando en silencios, Fase 3).
 
 ## 1. Visión
