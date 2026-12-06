@@ -155,8 +155,21 @@ pub fn run_transcription(
             on_progress(f64::from(p.clamp(0, 100)) / 100.0);
         }
     });
-    let flag = cancel.clone();
-    params.set_abort_callback_safe(move || flag.load(Ordering::Relaxed));
+    // No usamos `set_abort_callback_safe` de whisper-rs 0.16: guarda el cierre como
+    // `Box<Box<dyn FnMut>>` pero el trampolín lo lee como `*mut F` (tipo concreto), así que lee
+    // memoria equivocada y aborta al azar ("failed to encode", código -6).
+    // En su lugar pasamos un puntero al AtomicBool, que sigue vivo (lo sostiene `cancel`)
+    // durante toda la llamada a `state.full`.
+    unsafe extern "C" fn abort_trampoline(user_data: *mut std::ffi::c_void) -> bool {
+        // SAFETY: user_data apunta al AtomicBool de `cancel`, vivo mientras dura `full`.
+        unsafe { (*(user_data as *const AtomicBool)).load(Ordering::Relaxed) }
+    }
+    // SAFETY: el puntero es válido durante `state.full(...)`, porque `cancel` (Arc) vive
+    // en este marco hasta después de la llamada.
+    unsafe {
+        params.set_abort_callback(Some(abort_trampoline));
+        params.set_abort_callback_user_data(Arc::as_ptr(&cancel) as *mut std::ffi::c_void);
+    }
 
     let run = state.full(params, samples);
     if cancel.load(Ordering::Relaxed) {
