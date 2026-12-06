@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useTranscription } from "@/hooks/useTranscription";
+import { useTranscription, type Engine } from "@/hooks/useTranscription";
 
 const LANGUAGES = [
   ["auto", "Detectar automáticamente"],
@@ -25,6 +25,11 @@ const LANGUAGES = [
   ["it", "Italiano (it)"],
 ] as const;
 
+function formatSize(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
 function App() {
   const t = useTranscription();
   const { jobProgress: jp } = t;
@@ -35,7 +40,9 @@ function App() {
     if (jp.status === "waiting") jobLabel = `Cuota alcanzada, esperando ${jp.waitSec ?? 0} s`;
     if (jp.status === "retrying") jobLabel = `Error temporal, reintentando en ${jp.waitSec ?? 0} s`;
   }
-  const jobPercent = jp ? Math.round((jp.completedChunks / jp.totalChunks) * 100) : 0;
+  const jobPercent = jp
+    ? Math.round(((jp.completedChunks + (jp.chunkFraction ?? 0)) / jp.totalChunks) * 100)
+    : 0;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6">
@@ -49,7 +56,80 @@ function App() {
           <CardTitle>Configuración</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <ApiKeyField value={t.apiKey} onChange={t.setApiKey} disabled={t.busy} />
+          {t.hasLocalEngine && (
+            <div className="space-y-2">
+              <Label htmlFor="engine">Motor</Label>
+              <Select
+                value={t.engine}
+                onValueChange={(v) => t.setEngine(v as Engine)}
+                disabled={t.busy}
+              >
+                <SelectTrigger id="engine" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="local">Local (en este equipo)</SelectItem>
+                  <SelectItem value="groq">Groq (nube)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {t.engine === "local" ? (
+            <div className="space-y-2">
+              <Label>Modelo local</Label>
+              <ul className="space-y-2">
+                {t.models.map((m) => {
+                  const downloading = t.download?.id === m.id;
+                  return (
+                    <li key={m.id} className="space-y-1 rounded-md border p-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="local-model"
+                          checked={t.localModel === m.id}
+                          onChange={() => t.setLocalModel(m.id)}
+                          disabled={t.busy}
+                        />
+                        <span className="flex-1 text-sm">
+                          {m.label}{" "}
+                          <span className="text-muted-foreground">({formatSize(m.sizeBytes)})</span>
+                        </span>
+                        {m.downloaded ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => t.deleteModel(m.id)}
+                            disabled={t.busy}
+                          >
+                            Eliminar
+                          </Button>
+                        ) : downloading ? (
+                          <Button size="sm" variant="secondary" onClick={t.cancelDownload}>
+                            Cancelar
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => t.downloadModel(m.id)}
+                            disabled={t.busy || t.download !== null}
+                          >
+                            Descargar
+                          </Button>
+                        )}
+                      </div>
+                      {downloading && t.download && (
+                        <Progress value={Math.round(t.download.fraction * 100)} />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            <ApiKeyField value={t.apiKey} onChange={t.setApiKey} disabled={t.busy} />
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="language">Idioma</Label>
@@ -80,7 +160,7 @@ function App() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={t.start} disabled={!t.ready || t.busy || !t.file || !t.apiKey.trim()}>
+            <Button onClick={t.start} disabled={!t.ready || t.busy || !t.file || !t.canStart}>
               Transcribir
             </Button>
             {t.busy && (

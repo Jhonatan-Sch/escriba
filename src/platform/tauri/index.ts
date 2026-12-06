@@ -4,6 +4,7 @@ import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS } from "../extensions";
 import type { FileRef, Platform } from "../index";
+import { tauriLocalEngine } from "./localEngine";
 
 interface PreparedAudio {
   id: string;
@@ -29,6 +30,8 @@ async function openViaWebView(
 
 /** Implementación de Platform para escritorio: decodificación y lectura de trozos en Rust. */
 export const tauriPlatform: Platform = {
+  localEngine: tauriLocalEngine,
+
   async pickAudioFile(): Promise<FileRef | null> {
     const selected = await open({
       multiple: false,

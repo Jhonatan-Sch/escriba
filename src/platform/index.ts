@@ -1,4 +1,4 @@
-import type { AudioSource } from "@/core";
+import type { AudioSource, Provider } from "@/core";
 
 /**
  * Referencia a un archivo elegido por el usuario. En escritorio es una ruta del disco;
@@ -21,4 +21,31 @@ export interface Platform {
   openAudio(file: FileRef, onProgress?: (fraction: number) => void): Promise<AudioSource>;
   /** Guarda un archivo de texto (diálogo "Guardar como" o descarga en web). */
   saveTextFile(suggestedName: string, contents: string): Promise<void>;
+  /** Motor de transcripción local, si la plataforma lo tiene. */
+  localEngine?: LocalEngine;
+}
+
+/** Modelo Whisper local disponible para descargar o ya descargado. */
+export interface LocalModelInfo {
+  /** Id estable, p. ej. "base", "small", "large-v3-turbo-q5_0". */
+  id: string;
+  /** Nombre para mostrar. */
+  label: string;
+  /** Tamaño de descarga en bytes. */
+  sizeBytes: number;
+  downloaded: boolean;
+}
+
+/** Gestión de modelos locales y creación del proveedor local. */
+export interface LocalEngine {
+  listModels(): Promise<LocalModelInfo[]>;
+  /** Descarga y verifica (SHA-256) un modelo. Cancelable con `signal`. */
+  downloadModel(
+    id: string,
+    onProgress?: (fraction: number) => void,
+    signal?: AbortSignal,
+  ): Promise<void>;
+  deleteModel(id: string): Promise<void>;
+  /** Proveedor que transcribe con el modelo indicado (debe estar descargado). */
+  createProvider(modelId: string): Provider;
 }

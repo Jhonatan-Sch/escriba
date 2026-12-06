@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { JobAbortedError, runJob } from "./job";
 import type { JobProgress } from "./job";
 import { FatalProviderError, RateLimitError, TransientError } from "./errors";
-import type { AudioSource, Provider, TranscriptionResult } from "./types";
+import type { AudioSource, Provider, TranscribeOptions, TranscriptionResult } from "./types";
 
 const source = (durationSec: number, size = 10): AudioSource => ({
   durationSec,
@@ -107,5 +107,30 @@ describe("runJob", () => {
       runJob({ source: source(1500), provider: p, signal: ctl.signal, sleep: async () => {} }),
     ).rejects.toBeInstanceOf(JobAbortedError);
     expect(p.calls).toBe(1);
+  });
+
+  it("pasa signal y reenvía el progreso del trozo como chunkFraction", async () => {
+    const ctl = new AbortController();
+    const seen: Partial<TranscribeOptions> = {};
+    const provider: Provider = {
+      id: "fake",
+      capabilities: { timestamps: true, maxBytes: 1000 },
+      async transcribe(_blob, opts) {
+        Object.assign(seen, opts);
+        opts.onProgress?.(0.5);
+        opts.onProgress?.(7); // se acota a 1
+        return okRes("x");
+      },
+    };
+    const events: JobProgress[] = [];
+    await runJob({
+      source: source(10),
+      provider,
+      signal: ctl.signal,
+      onProgress: (e) => events.push(e),
+    });
+    expect(seen.signal).toBe(ctl.signal);
+    expect(events.map((e) => e.chunkFraction)).toEqual([undefined, 0.5, 1]);
+    expect(events.every((e) => e.completedChunks === 0)).toBe(true);
   });
 });

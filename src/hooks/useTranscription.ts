@@ -13,9 +13,13 @@ import {
   type JobResult,
 } from "@/core";
 import { getPlatform } from "@/platform/detect";
-import type { FileRef, Platform } from "@/platform";
+import type { FileRef, LocalModelInfo, Platform } from "@/platform";
 
 const KEY_STORAGE = "escriba.groqApiKey";
+const MODEL_STORAGE = "escriba.localModel";
+const DEFAULT_MODEL = "base";
+
+export type Engine = "local" | "groq";
 
 export type Phase = "idle" | "preparing" | "transcribing";
 
@@ -43,6 +47,14 @@ export function describeError(e: unknown): string {
   return "Error desconocido";
 }
 
+function loadModel(): string {
+  try {
+    return localStorage.getItem(MODEL_STORAGE) ?? DEFAULT_MODEL;
+  } catch {
+    return DEFAULT_MODEL;
+  }
+}
+
 function loadKey(): string {
   try {
     return localStorage.getItem(KEY_STORAGE) ?? "";
@@ -55,6 +67,11 @@ function loadKey(): string {
 export function useTranscription() {
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [apiKey, setApiKeyState] = useState(loadKey);
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const [models, setModels] = useState<LocalModelInfo[]>([]);
+  const [localModel, setLocalModelState] = useState(loadModel);
+  const [download, setDownload] = useState<{ id: string; fraction: number } | null>(null);
+  const downloadAbortRef = useRef<AbortController | null>(null);
   const [language, setLanguage] = useState("auto");
   const [file, setFile] = useState<FileRef | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -68,12 +85,92 @@ export function useTranscription() {
   useEffect(() => {
     let alive = true;
     getPlatform()
-      .then((p) => alive && setPlatform(p))
+      .then((p) => {
+        if (!alive) return;
+        setPlatform(p);
+        // Local por defecto si la plataforma lo ofrece.
+        setEngine((prev) => prev ?? (p.localEngine ? "local" : "groq"));
+      })
       .catch((e) => alive && setError(describeError(e)));
     return () => {
       alive = false;
     };
   }, []);
+
+  const localEngine = platform?.localEngine;
+  const effectiveEngine: Engine = engine === "local" && localEngine ? "local" : "groq";
+
+  const refreshModels = useCallback(async () => {
+    if (!localEngine) return;
+    try {
+      setModels(await localEngine.listModels());
+    } catch (e) {
+      setError(describeError(e));
+    }
+  }, [localEngine]);
+
+  useEffect(() => {
+    let alive = true;
+    localEngine
+      ?.listModels()
+      .then((list) => alive && setModels(list))
+      .catch((e) => alive && setError(describeError(e)));
+    return () => {
+      alive = false;
+    };
+  }, [localEngine]);
+
+  const setLocalModel = useCallback((id: string) => {
+    setLocalModelState(id);
+    try {
+      localStorage.setItem(MODEL_STORAGE, id);
+    } catch {
+      // Sin almacenamiento: solo en memoria.
+    }
+  }, []);
+
+  const downloadModel = useCallback(
+    async (id: string) => {
+      if (!localEngine || downloadAbortRef.current) return;
+      const controller = new AbortController();
+      downloadAbortRef.current = controller;
+      setError(null);
+      setDownload({ id, fraction: 0 });
+      try {
+        await localEngine.downloadModel(
+          id,
+          (fraction) => setDownload({ id, fraction }),
+          controller.signal,
+        );
+      } catch (e) {
+        if (controller.signal.aborted) setNotice("Descarga cancelada");
+        else setError(describeError(e));
+      } finally {
+        downloadAbortRef.current = null;
+        setDownload(null);
+        await refreshModels();
+      }
+    },
+    [localEngine, refreshModels],
+  );
+
+  const cancelDownload = useCallback(() => downloadAbortRef.current?.abort(), []);
+
+  const deleteModel = useCallback(
+    async (id: string) => {
+      if (!localEngine) return;
+      try {
+        await localEngine.deleteModel(id);
+      } catch (e) {
+        setError(describeError(e));
+      }
+      await refreshModels();
+    },
+    [localEngine, refreshModels],
+  );
+
+  const localReady = models.some((m) => m.id === localModel && m.downloaded);
+  const canStart = effectiveEngine === "local" ? localReady : apiKey.trim() !== "";
 
   const setApiKey = useCallback((value: string) => {
     setApiKeyState(value);
@@ -100,7 +197,7 @@ export function useTranscription() {
   }, [platform]);
 
   const start = useCallback(async () => {
-    if (!platform || !file || !apiKey.trim() || abortRef.current) return;
+    if (!platform || !file || !canStart || abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setError(null);
@@ -118,7 +215,10 @@ export function useTranscription() {
       setPhase("transcribing");
       const result: JobResult = await runJob({
         source,
-        provider: createGroqProvider({ apiKey: apiKey.trim() }),
+        provider:
+          effectiveEngine === "local" && localEngine
+            ? localEngine.createProvider(localModel)
+            : createGroqProvider({ apiKey: apiKey.trim() }),
         language: language === "auto" ? undefined : language,
         onProgress: setJobProgress,
         signal: controller.signal,
@@ -128,7 +228,7 @@ export function useTranscription() {
         srt: toSrt(result.segments),
         language: result.language,
         chunks: result.chunks.length,
-        provider: result.chunks[0]?.provider ?? "groq",
+        provider: result.chunks[0]?.provider ?? effectiveEngine,
         durationSec: source.durationSec,
         baseName: file.name.replace(/\.[^.]+$/, "") || "transcripcion",
       });
@@ -145,7 +245,7 @@ export function useTranscription() {
       setPhase("idle");
       setJobProgress(null);
     }
-  }, [platform, file, apiKey, language]);
+  }, [platform, file, canStart, effectiveEngine, localEngine, localModel, apiKey, language]);
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
@@ -176,6 +276,18 @@ export function useTranscription() {
 
   return {
     ready: platform !== null,
+    engine: effectiveEngine,
+    setEngine,
+    hasLocalEngine: localEngine !== undefined,
+    models,
+    localModel,
+    setLocalModel,
+    localReady,
+    download,
+    downloadModel,
+    cancelDownload,
+    deleteModel,
+    canStart,
     apiKey,
     setApiKey,
     language,

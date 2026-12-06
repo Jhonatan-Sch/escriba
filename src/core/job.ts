@@ -18,6 +18,8 @@ export interface JobProgress {
   currentChunk: number;
   status: "transcribing" | "waiting" | "retrying";
   waitSec?: number;
+  /** Progreso dentro del trozo actual (0..1), si el proveedor lo informa. */
+  chunkFraction?: number;
 }
 
 export interface JobOptions {
@@ -65,13 +67,14 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
 
   for (const plan of plans) {
     checkAbort();
-    const progress = (status: JobProgress["status"], waitSec?: number) =>
+    const progress = (status: JobProgress["status"], waitSec?: number, chunkFraction?: number) =>
       onProgress?.({
         completedChunks: done.length,
         totalChunks: total,
         currentChunk: plan.index,
         status,
         ...(waitSec !== undefined ? { waitSec } : {}),
+        ...(chunkFraction !== undefined ? { chunkFraction } : {}),
       });
 
     const blob = await source.readChunk(plan.start, plan.end);
@@ -88,7 +91,11 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
       checkAbort();
       progress("transcribing");
       try {
-        const result = await provider.transcribe(blob, { language });
+        const result = await provider.transcribe(blob, {
+          language,
+          signal,
+          onProgress: (f) => progress("transcribing", undefined, Math.min(1, Math.max(0, f))),
+        });
         done.push({ plan, result });
         detected ??= result.language;
         break;

@@ -43,5 +43,15 @@ export interface Provider {
   id: string;
   capabilities: ProviderCapabilities;
   /** Transcribe un fragmento de audio. */
-  transcribe(audio: Blob, opts: { language?: string }): Promise<TranscriptionResult>;
+  transcribe(audio: Blob, opts: TranscribeOptions): Promise<TranscriptionResult>;
+}
+
+/** Opciones de una llamada a `Provider.transcribe`. */
+export interface TranscribeOptions {
+  /** Código ISO 639-1; sin él, el proveedor detecta el idioma. */
+  language?: string;
+  /** Progreso dentro del trozo (0..1), para proveedores que lo puedan informar (p. ej. local). */
+  onProgress?: (fraction: number) => void;
+  /** Permite interrumpir una transcripción en curso (el proveedor puede ignorarlo). */
+  signal?: AbortSignal;
 }

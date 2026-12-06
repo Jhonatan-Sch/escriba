@@ -26,6 +26,17 @@ Sin servidor propio: "trae tu propia clave".
 Requisitos: Node 24, pnpm, [Rust](https://rustup.rs) y, en Windows, las
 Microsoft C++ Build Tools (MSVC) con WebView2.
 
+En Windows, además, la transcripción local (whisper.cpp, crate `whisper-rs`) compila C++ y
+genera enlaces con bindgen, así que hacen falta:
+
+- **CMake** (viene con las Build Tools de VS 2022 en
+  `...\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin`, o `winget install Kitware.CMake`).
+- **LLVM/libclang**: `winget install --id LLVM.LLVM -e` y, si no se detecta, definir
+  `LIBCLANG_PATH=C:\Program Files\LLVM\bin`.
+
+Ambos deben estar en el `PATH` al ejecutar `cargo`/`pnpm tauri`. La GPU (Vulkan) es opcional
+y se activará más adelante con `--features vulkan` (requiere el SDK de Vulkan).
+
 ```sh
 pnpm install
 pnpm tauri dev
