@@ -1,7 +1,10 @@
 # Escriba — Plan del proyecto
 
-> Estado (2026-12-05): **Fase 0 completada** y publicada. **Fase 1 implementada**: núcleo,
-> audio en Rust, Groq, TXT/SRT y pantalla de desarrollo. Probada con audio real (música 2 min, voz 19 min en 2 trozos). Opus pendiente de prueba.
+> Estado (2026-12-06): **Fases 0, 1 y 2 completadas** (2d aplazado a la Fase 6).
+> Escritorio: transcripción local por defecto con whisper.cpp + GPU Vulkan (turbo 19x más
+> rápido en RTX 3050), modelo recomendado según el hardware, estimación de tiempo que aprende,
+> pantalla final sin tecnicismos y modo rápido en la nube (Groq). Siguiente: Fase 3.
+> Pendiente de probar: nota de voz .opus de WhatsApp.
 > Limitación conocida: puede repetirse texto en los cortes entre trozos (se resolverá cortando en silencios, Fase 3).
 
 ## 1. Visión
@@ -137,13 +140,13 @@ y va contra las condiciones de los proveedores).
 
 | Fase | Contenido | Plataformas |
 |---|---|---|
-| 0 | Repo, Tauri + React, CI básico, estructura de carpetas, licencia | — |
-| 1 | Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
-| 2 | Motor local whisper.cpp (descarga de modelos, GPU) + transformers.js en web → **experiencia por defecto, sin claves** | Windows + Web |
+| 0 | ✅ Repo, Tauri + React, CI básico, estructura de carpetas, licencia | — |
+| 1 | ✅ Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
+| 2 | ✅ Motor local whisper.cpp (descarga de modelos, GPU Vulkan, modelo según hardware) → **experiencia por defecto, sin claves** | Windows |
 | 3 | ProviderRouter completo con fallback + más proveedores (+ prueba de concepto de Puter.js) + DOCX/PDF/VTT + cortes en silencios | Windows + Web |
 | 4 | Persistencia, reanudación, gestión segura de claves, **asistente "Modo rápido"**, pulido UI → **MVP** | Windows + Web |
 | 5 | Android (modelos pequeños, permisos, background) | Android |
-| 6 | Builds macOS / Linux en GitHub Actions, publicación de releases | macOS, Linux |
+| 6 | Builds macOS / Linux en GitHub Actions, publicación de releases + **versión web publicada con motor local (transformers.js + WebGPU)** (aplazado desde la 2d) | macOS, Linux, Web |
 | 7 | iOS (requiere cuenta Apple para publicar) | iOS |
 | 8+ | Hablantes, editor sincronizado, resumen/traducción con LLM | Todas |
 
