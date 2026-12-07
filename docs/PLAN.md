@@ -164,3 +164,18 @@ y va contra las condiciones de los proveedores).
 - [x] UI: **Tailwind CSS + shadcn/ui**.
 - [x] Modelos por defecto: PC con GPU → large-v3-turbo q5 (~550 MB); PC sin GPU → small; móvil → base (tiny en equipos modestos). Se descargan en el primer uso; no van en el instalador.
 - [x] Lista y orden por defecto de proveedores: orden de la sección 5, confirmado por el autor (2026-12-05).
+
+## 9. Fase 3 (aprobada 2026-12-06)
+
+| Paso | Contenido |
+| --- | --- |
+| 3a | **ProviderRouter**: cadena con fallback automático, enfriamiento por cuota (`retry-after`), respeto de capacidades (sin timestamps → no apto para SRT/VTT) |
+| 3b | **Cortes en silencios** (elimina el texto repetido entre trozos) |
+| 3c | Exportar **DOCX, PDF y VTT** |
+| 3d | Más proveedores: **Cloudflare**, **Gemini** (con aviso de privacidad), prueba de concepto de **Puter** |
+
+Política del router:
+
+- Modo **"En este equipo"** (por defecto): solo local; nunca envía audio fuera.
+- Modo **"Rápido en la nube"**: nube primero (Groq → Cloudflare → …); si se agotan todas las
+  cuotas, el **modelo local termina el trabajo** en lugar de fallar.
