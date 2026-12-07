@@ -6,3 +6,4 @@ export * from "./merger";
 export * from "./exporters";
 export * from "./job";
 export * from "./providers/groq";
+export * from "./models";

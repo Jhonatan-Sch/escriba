@@ -1,4 +1,4 @@
-import type { AudioSource, Provider } from "@/core";
+import type { AudioSource, HardwareInfo, Provider } from "@/core";
 
 /**
  * Referencia a un archivo elegido por el usuario. En escritorio es una ruta del disco;
@@ -46,6 +46,8 @@ export interface LocalEngine {
     signal?: AbortSignal,
   ): Promise<void>;
   deleteModel(id: string): Promise<void>;
+  /** Hardware relevante para elegir modelo (CPU, RAM, GPU usable). */
+  hardwareInfo(): Promise<HardwareInfo>;
   /** Proveedor que transcribe con el modelo indicado (debe estar descargado). */
   createProvider(modelId: string): Provider;
 }

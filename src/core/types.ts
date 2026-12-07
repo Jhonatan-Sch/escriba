@@ -46,6 +46,16 @@ export interface Provider {
   transcribe(audio: Blob, opts: TranscribeOptions): Promise<TranscriptionResult>;
 }
 
+/** Hardware del equipo relevante para elegir el modelo local. */
+export interface HardwareInfo {
+  /** Núcleos físicos de la CPU. */
+  cpuCores: number;
+  /** Memoria RAM total, en MB. */
+  ramMB: number;
+  /** GPU que usaría el motor local, o null si solo hay CPU. */
+  gpu: { name: string; vramMB: number; dedicated: boolean } | null;
+}
+
 /** Opciones de una llamada a `Provider.transcribe`. */
 export interface TranscribeOptions {
   /** Código ISO 639-1; sin él, el proveedor detecta el idioma. */

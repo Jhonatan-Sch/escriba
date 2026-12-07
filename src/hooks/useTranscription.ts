@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AuthError,
   FatalProviderError,
@@ -6,18 +6,26 @@ import {
   RateLimitError,
   TransientError,
   createGroqProvider,
+  estimateSeconds,
+  recommendModel,
   runJob,
   toSrt,
   toTxt,
+  type Backend,
+  type HardwareInfo,
   type JobProgress,
   type JobResult,
 } from "@/core";
+import { loadRtf, saveRtf } from "@/lib/rtf";
 import { getPlatform } from "@/platform/detect";
 import type { FileRef, LocalModelInfo, Platform } from "@/platform";
 
 const KEY_STORAGE = "escriba.groqApiKey";
 const MODEL_STORAGE = "escriba.localModel";
 const DEFAULT_MODEL = "base";
+
+/** Modelos ya usados en esta sesión de la app (el motor los tiene cargados y "en caliente"). */
+const warmModels = new Set<string>();
 
 export type Engine = "local" | "groq";
 
@@ -47,11 +55,12 @@ export function describeError(e: unknown): string {
   return "Error desconocido";
 }
 
-function loadModel(): string {
+/** Modelo elegido antes por el usuario, o null si nunca eligió. */
+function loadStoredModel(): string | null {
   try {
-    return localStorage.getItem(MODEL_STORAGE) ?? DEFAULT_MODEL;
+    return localStorage.getItem(MODEL_STORAGE);
   } catch {
-    return DEFAULT_MODEL;
+    return null;
   }
 }
 
@@ -69,7 +78,8 @@ export function useTranscription() {
   const [apiKey, setApiKeyState] = useState(loadKey);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [models, setModels] = useState<LocalModelInfo[]>([]);
-  const [localModel, setLocalModelState] = useState(loadModel);
+  const [localModel, setLocalModelState] = useState(() => loadStoredModel() ?? DEFAULT_MODEL);
+  const hasChosenModelRef = useRef(loadStoredModel() !== null);
   const [download, setDownload] = useState<{ id: string; fraction: number } | null>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
   const [language, setLanguage] = useState("auto");
@@ -81,6 +91,12 @@ export function useTranscription() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Inicio de la fase de transcripción (ms) y duración del audio, para el tiempo restante.
+  const [transcribeStart, setTranscribeStart] = useState<{
+    at: number;
+    durationSec: number;
+  } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let alive = true;
@@ -122,18 +138,56 @@ export function useTranscription() {
 
   // Motor real (GPU/CPU). Solo existe en escritorio, por eso se importa de forma dinámica.
   const [engineLabel, setEngineLabel] = useState<string | null>(null);
+  const [backend, setBackend] = useState<Backend | null>(null);
   const refreshEngineInfo = useCallback(() => {
     if (!localEngine) return;
     import("@/platform/tauri/localEngine")
       .then((m) =>
-        m.getLocalEngineInfo().then((info) => setEngineLabel(m.describeLocalEngine(info))),
+        m.getLocalEngineInfo().then((info) => {
+          setEngineLabel(m.describeLocalEngine(info));
+          setBackend(info.backend === "vulkan" ? "gpu" : "cpu");
+        }),
       )
-      .catch(() => setEngineLabel(null));
+      .catch(() => {
+        setEngineLabel(null);
+        setBackend(null);
+      });
   }, [localEngine]);
 
   useEffect(refreshEngineInfo, [refreshEngineInfo]);
 
+  // Hardware y modelo recomendado. Si el usuario nunca eligió modelo, se preselecciona.
+  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
+  useEffect(() => {
+    let alive = true;
+    localEngine
+      ?.hardwareInfo()
+      .then((hw) => {
+        if (!alive) return;
+        setHardware(hw);
+        if (!hasChosenModelRef.current) setLocalModelState(recommendModel(hw).modelId);
+      })
+      .catch(() => alive && setHardware(null));
+    return () => {
+      alive = false;
+    };
+  }, [localEngine]);
+  const recommendation = useMemo(() => (hardware ? recommendModel(hardware) : null), [hardware]);
+
+  // Se incrementa al guardar un RTF nuevo para recalcular las estimaciones.
+  const [rtfVersion, setRtfVersion] = useState(0);
+  const estimates = useMemo(() => {
+    void rtfVersion;
+    const b: Backend = backend ?? "cpu";
+    const out: Record<string, number> = {};
+    for (const m of models) {
+      out[m.id] = estimateSeconds(3600, m.id, b, loadRtf(b, m.id), hardware?.cpuCores);
+    }
+    return out;
+  }, [models, backend, hardware, rtfVersion]);
+
   const setLocalModel = useCallback((id: string) => {
+    hasChosenModelRef.current = true;
     setLocalModelState(id);
     try {
       localStorage.setItem(MODEL_STORAGE, id);
@@ -226,6 +280,14 @@ export function useTranscription() {
       );
       if (controller.signal.aborted) throw new JobAbortedError();
       setPhase("transcribing");
+      const startedAt = Date.now();
+      setTranscribeStart({ at: startedAt, durationSec: source.durationSec });
+      setNow(startedAt);
+      // El primer uso de un modelo en la sesión es "en frío": incluye cargar el modelo y,
+      // en GPU, preparar los shaders (hasta ~5x más lento). Esa medida no representa la
+      // velocidad real, así que en frío solo medimos desde que termina el primer trozo.
+      const warm = warmModels.has(localModel);
+      let firstChunkDoneAt: number | null = null;
       const result: JobResult = await runJob({
         source,
         provider:
@@ -233,9 +295,34 @@ export function useTranscription() {
             ? localEngine.createProvider(localModel)
             : createGroqProvider({ apiKey: apiKey.trim() }),
         language: language === "auto" ? undefined : language,
-        onProgress: setJobProgress,
+        onProgress: (p) => {
+          if (firstChunkDoneAt === null && p.completedChunks >= 1) firstChunkDoneAt = Date.now();
+          setJobProgress(p);
+        },
         signal: controller.signal,
       });
+      if (effectiveEngine === "local" && source.durationSec > 0) {
+        warmModels.add(localModel);
+        // RTF = segundos de transcripción / segundos de audio (sin la preparación del audio).
+        const end = Date.now();
+        let rtf: number | undefined;
+        if (warm) {
+          rtf = (end - startedAt) / 1000 / source.durationSec;
+        } else if (firstChunkDoneAt !== null && result.chunks.length >= 2) {
+          // Audio restante tras el primer trozo (que termina en chunks[0].end).
+          const restSec = source.durationSec - result.chunks[0].end;
+          if (restSec > 30) rtf = (end - firstChunkDoneAt) / 1000 / restSec;
+        }
+        if (rtf !== undefined) {
+          try {
+            const m = await import("@/platform/tauri/localEngine");
+            const b: Backend = (await m.getLocalEngineInfo()).backend === "vulkan" ? "gpu" : "cpu";
+            if (saveRtf(b, localModel, rtf) !== undefined) setRtfVersion((v) => v + 1);
+          } catch {
+            // La medición es de mejor esfuerzo.
+          }
+        }
+      }
       setOutput({
         text: toTxt(result.segments),
         srt: toSrt(result.segments),
@@ -257,6 +344,7 @@ export function useTranscription() {
       abortRef.current = null;
       setPhase("idle");
       setJobProgress(null);
+      setTranscribeStart(null);
       refreshEngineInfo();
     }
   }, [
@@ -270,6 +358,35 @@ export function useTranscription() {
     language,
     refreshEngineInfo,
   ]);
+
+  // Reloj para refrescar el tiempo restante mientras se transcribe.
+  useEffect(() => {
+    if (phase !== "transcribing") return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  /** Segundos restantes estimados (solo motor local); null si no se puede estimar. */
+  let remainingSec: number | null = null;
+  if (phase === "transcribing" && effectiveEngine === "local" && transcribeStart) {
+    const elapsed = Math.max(0, (now - transcribeStart.at) / 1000);
+    const p = jobProgress
+      ? (jobProgress.completedChunks + (jobProgress.chunkFraction ?? 0)) / jobProgress.totalChunks
+      : 0;
+    if (p >= 0.05) {
+      remainingSec = (elapsed * (1 - p)) / p;
+    } else {
+      const b: Backend = backend ?? "cpu";
+      const total = estimateSeconds(
+        transcribeStart.durationSec,
+        localModel,
+        b,
+        loadRtf(b, localModel),
+        hardware?.cpuCores,
+      );
+      remainingSec = Math.max(0, total - elapsed);
+    }
+  }
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
@@ -305,6 +422,10 @@ export function useTranscription() {
     hasLocalEngine: localEngine !== undefined,
     engineLabel,
     models,
+    hardware,
+    recommendation,
+    estimates,
+    remainingSec,
     localModel,
     setLocalModel,
     localReady,

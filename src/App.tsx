@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatDuration } from "@/core";
 import { useTranscription, type Engine } from "@/hooks/useTranscription";
 
 const LANGUAGES = [
@@ -28,6 +29,12 @@ const LANGUAGES = [
 function formatSize(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+function describeHardware(hw: NonNullable<ReturnType<typeof useTranscription>["hardware"]>) {
+  const gb = (mb: number) => (mb / 1024).toFixed(1).replace(/\.0$/, "");
+  const gpu = hw.gpu ? `GPU ${hw.gpu.name} (${gb(hw.gpu.vramMB)} GB)` : "sin GPU compatible";
+  return `Tu equipo: CPU ${hw.cpuCores} núcleos · ${gb(hw.ramMB)} GB RAM · ${gpu}`;
 }
 
 function App() {
@@ -81,6 +88,17 @@ function App() {
               {t.engineLabel && (
                 <p className="text-muted-foreground text-xs">Motor local: {t.engineLabel}</p>
               )}
+              {t.hardware && (
+                <p className="text-muted-foreground text-xs">{describeHardware(t.hardware)}</p>
+              )}
+              {t.recommendation && (
+                <p className="text-xs">
+                  Recomendado:{" "}
+                  {t.models.find((m) => m.id === t.recommendation?.modelId)?.label ??
+                    t.recommendation.modelId}{" "}
+                  — {t.recommendation.reason}
+                </p>
+              )}
               <ul className="space-y-2">
                 {t.models.map((m) => {
                   const downloading = t.download?.id === m.id;
@@ -97,6 +115,17 @@ function App() {
                         <span className="flex-1 text-sm">
                           {m.label}{" "}
                           <span className="text-muted-foreground">({formatSize(m.sizeBytes)})</span>
+                          {t.recommendation?.modelId === m.id && (
+                            <span className="bg-primary text-primary-foreground ml-2 rounded px-1.5 py-0.5 text-xs">
+                              Recomendado
+                            </span>
+                          )}
+                          {t.estimates[m.id] !== undefined && (
+                            <span className="text-muted-foreground block text-xs">
+                              ≈ {Math.max(1, Math.round(t.estimates[m.id] / 60))} min por hora de
+                              audio
+                            </span>
+                          )}
                         </span>
                         {m.downloaded ? (
                           <Button
@@ -183,6 +212,11 @@ function App() {
             <div className="space-y-1">
               <p className="text-sm">{jobLabel}</p>
               <Progress value={jobPercent} />
+              {t.remainingSec !== null && (
+                <p className="text-muted-foreground text-xs">
+                  Tiempo restante estimado: {formatDuration(t.remainingSec)}
+                </p>
+              )}
             </div>
           )}
         </CardContent>

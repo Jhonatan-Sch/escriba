@@ -12,6 +12,15 @@ use escriba_lib::{audio, models, whisper};
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `--hw`: solo imprime el hardware detectado (JSON).
+    if args.first().map(String::as_str) == Some("--hw") {
+        let hw = escriba_lib::hardware::detect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&hw).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
     let audio_path = args.first().ok_or("falta <audio>")?;
     let dir = std::path::PathBuf::from(args.get(1).ok_or("falta <carpeta-modelos>")?);
     let model_id = args.get(2).map(String::as_str).unwrap_or("tiny");

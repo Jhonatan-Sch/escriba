@@ -188,14 +188,32 @@ fn gpu_supported() -> bool {
     }
 }
 
-/// Elige la GPU: la dedicada si hay varias. Devuelve el índice entre los dispositivos GPU/iGPU
-/// (lo que espera `gpu_device`) y su nombre. Orden de ggml: los de tipo GPU antes que iGPU, así
-/// que normalmente es 0, pero se calcula explícitamente por si cambia.
+/// GPU enumerada por ggml.
+pub(crate) struct GpuCandidate {
+    pub name: String,
+    /// Memoria total del dispositivo, en MB (0 si ggml no la informa).
+    pub vram_mb: u64,
+    pub dedicated: bool,
+}
+
+/// ¿Esta build puede usar GPU en este equipo? (con la instalación de logs ya hecha).
+pub(crate) fn gpu_usable() -> bool {
+    install_logging();
+    gpu_supported()
+}
+
 fn pick_gpu() -> Option<(i32, String)> {
+    pick_gpu_full().map(|(i, g)| (i, g.name))
+}
+
+/// Elige la GPU: la dedicada si hay varias. Devuelve el índice entre los dispositivos GPU/iGPU
+/// (lo que espera `gpu_device`) y sus datos. Orden de ggml: los de tipo GPU antes que iGPU, así
+/// que normalmente es 0, pero se calcula explícitamente por si cambia.
+pub(crate) fn pick_gpu_full() -> Option<(i32, GpuCandidate)> {
     use whisper_rs::whisper_rs_sys as sys;
     const TYPE_GPU: i64 = 1; // GGML_BACKEND_DEVICE_TYPE_GPU (dedicada)
     const TYPE_IGPU: i64 = 2; // GGML_BACKEND_DEVICE_TYPE_IGPU (integrada)
-    let mut gpus: Vec<(i64, String)> = Vec::new();
+    let mut gpus: Vec<GpuCandidate> = Vec::new();
     // SAFETY: API de enumeración de ggml; los punteros devueltos son estáticos del registro.
     unsafe {
         for i in 0..sys::ggml_backend_dev_count() {
@@ -210,15 +228,21 @@ fn pick_gpu() -> Option<(i32, String)> {
                         .to_string_lossy()
                         .into_owned()
                 };
-                gpus.push((ty, name));
+                let (mut free, mut total) = (0usize, 0usize);
+                sys::ggml_backend_dev_memory(dev, &mut free, &mut total);
+                gpus.push(GpuCandidate {
+                    name,
+                    vram_mb: (total / (1024 * 1024)) as u64,
+                    dedicated: ty == TYPE_GPU,
+                });
             }
         }
     }
     let idx = gpus
         .iter()
-        .position(|(t, _)| *t == TYPE_GPU)
+        .position(|g| g.dedicated)
         .or(if gpus.is_empty() { None } else { Some(0) })?;
-    Some((idx as i32, gpus.swap_remove(idx).1))
+    Some((idx as i32, gpus.swap_remove(idx)))
 }
 
 /// Motor que se usaría ahora mismo (sin cargar ningún modelo).

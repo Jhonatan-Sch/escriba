@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { FatalProviderError, JobAbortedError } from "@/core";
-import type { Provider, Segment, TranscriptionResult } from "@/core";
+import type { HardwareInfo, Provider, Segment, TranscriptionResult } from "@/core";
 import type { LocalEngine, LocalModelInfo } from "../index";
 
 const PROVIDER_ID = "local";
@@ -87,6 +87,8 @@ export const tauriLocalEngine: LocalEngine = {
   async deleteModel(id): Promise<void> {
     await invoke("delete_model", { id });
   },
+
+  hardwareInfo: () => invoke<HardwareInfo>("hardware_info"),
 
   createProvider: createLocalProvider,
 };
