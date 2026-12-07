@@ -28,6 +28,13 @@ jobs:
 
   tauri-windows:
     runs-on: windows-latest
+    env:
+      # whisper.cpp con Vulkan genera rutas de más de 250 caracteres: compilamos en una carpeta
+      # corta y con Ninja (MSBuild falla con rutas largas). Se fijan aquí y no solo en
+      # src-tauri/.cargo/config.toml porque Cargo lee esa config según la carpeta desde la que
+      # se ejecuta, no según el manifiesto.
+      CARGO_TARGET_DIR: C:\t
+      CMAKE_GENERATOR: Ninja
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -38,8 +45,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src-tauri -> C:\t
       - run: pnpm install --frozen-lockfile
+      # Ninja viene dentro de Visual Studio en el runner; lo añadimos al PATH.
+      - name: Añadir Ninja al PATH
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $ninja = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja"
+          if (-not (Test-Path "$ninja\ninja.exe")) { throw "No se encontró ninja.exe en $ninja" }
+          $ninja | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       # whisper-rs necesita libclang (bindgen); windows-latest trae LLVM y CMake.
       - name: Configurar LIBCLANG_PATH
         run: echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -51,5 +65,6 @@ jobs:
           cache: true
       # `--release` (y no el perfil dev) para que tests y `tauri build` compartan la compilación
       # de whisper.cpp con Vulkan, que es lo más lento del job.
-      - run: cargo test --release --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --release
+        working-directory: src-tauri
       - run: pnpm tauri build --no-bundle
