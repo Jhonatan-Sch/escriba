@@ -120,6 +120,19 @@ export function useTranscription() {
     };
   }, [localEngine]);
 
+  // Motor real (GPU/CPU). Solo existe en escritorio, por eso se importa de forma dinámica.
+  const [engineLabel, setEngineLabel] = useState<string | null>(null);
+  const refreshEngineInfo = useCallback(() => {
+    if (!localEngine) return;
+    import("@/platform/tauri/localEngine")
+      .then((m) =>
+        m.getLocalEngineInfo().then((info) => setEngineLabel(m.describeLocalEngine(info))),
+      )
+      .catch(() => setEngineLabel(null));
+  }, [localEngine]);
+
+  useEffect(refreshEngineInfo, [refreshEngineInfo]);
+
   const setLocalModel = useCallback((id: string) => {
     setLocalModelState(id);
     try {
@@ -244,8 +257,19 @@ export function useTranscription() {
       abortRef.current = null;
       setPhase("idle");
       setJobProgress(null);
+      refreshEngineInfo();
     }
-  }, [platform, file, canStart, effectiveEngine, localEngine, localModel, apiKey, language]);
+  }, [
+    platform,
+    file,
+    canStart,
+    effectiveEngine,
+    localEngine,
+    localModel,
+    apiKey,
+    language,
+    refreshEngineInfo,
+  ]);
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
@@ -279,6 +303,7 @@ export function useTranscription() {
     engine: effectiveEngine,
     setEngine,
     hasLocalEngine: localEngine !== undefined,
+    engineLabel,
     models,
     localModel,
     setLocalModel,

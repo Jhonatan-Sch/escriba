@@ -25,12 +25,19 @@ symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "a
 rubato = "5.1.0"
 uuid = { version = "1.29.3", features = ["v4"] }
 tauri-plugin-dialog = "2"
-whisper-rs = "0.16.0"
+# `raw-api` expone whisper_rs_sys (enumerar GPU y tipar el callback de logs).
+whisper-rs = { version = "0.16.0", features = ["raw-api"] }
 sha2 = "0.11"
 futures-util = "0.3"
 num_cpus = "1"
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
 
+# GPU: en Windows whisper.cpp se compila con el backend Vulkan (multi-fabricante). Requiere el
+# SDK de Vulkan al compilar (variable VULKAN_SDK), no para ejecutar. En otros sistemas, CPU.
+# Se declara por plataforma (y no como feature por defecto) para que `cargo build` en Linux o
+# macOS no exija el SDK. Ver `src/vulkan_guard.rs` y `build.rs` para el caso "sin driver Vulkan".
+[target.'cfg(windows)'.dependencies]
+whisper-rs = { version = "0.16.0", features = ["vulkan"] }
 
 # En desarrollo, las dependencias (whisper.cpp, symphonia, rubato) se compilan optimizadas:
 # sin esto, transcribir y decodificar es >10x más lento en `tauri dev`. Nuestro código
@@ -45,7 +52,3 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
-
-[features]
-# GPU con Vulkan (paso posterior): `cargo build --features vulkan`. Requiere el SDK de Vulkan.
-vulkan = ["whisper-rs/vulkan"]

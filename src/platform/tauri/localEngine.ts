@@ -90,3 +90,19 @@ export const tauriLocalEngine: LocalEngine = {
 
   createProvider: createLocalProvider,
 };
+
+/** Motor que usa whisper.cpp en esta máquina (solo escritorio; no forma parte de `LocalEngine`). */
+export interface LocalEngineInfo {
+  backend: "vulkan" | "cpu";
+  device: string | null;
+}
+
+/** Consulta si el motor local usa GPU (Vulkan) o CPU, y con qué dispositivo. */
+export function getLocalEngineInfo(): Promise<LocalEngineInfo> {
+  return invoke<LocalEngineInfo>("local_engine_info");
+}
+
+/** Texto para mostrar: "GPU (NVIDIA GeForce RTX 3050 Laptop GPU)" o "CPU". */
+export function describeLocalEngine(info: LocalEngineInfo): string {
+  return info.backend === "vulkan" ? `GPU (${info.device ?? "Vulkan"})` : "CPU";
+}

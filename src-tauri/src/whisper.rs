@@ -9,12 +9,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{AppHandle, State};
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{
+    FullParams, GGMLLogLevel, SamplingStrategy, WhisperContext, WhisperContextParameters,
+};
 
 use crate::models;
 
@@ -107,13 +109,182 @@ pub fn parse_wav(bytes: &[u8]) -> Result<Vec<f32>, String> {
     Err(bad("no contiene bloque data"))
 }
 
-// ---------------------------------------------------------------- Whisper
+// ---------------------------------------------------------------- Motor (GPU/CPU) y logs
 
-/// Carga un modelo ggml desde disco.
-pub fn load_context(path: &Path) -> Result<WhisperContext, String> {
-    WhisperContext::new_with_params(path, WhisperContextParameters::default())
-        .map_err(|e| format!("No se pudo cargar el modelo (¿archivo dañado?): {e}"))
+/// Motor realmente usado por whisper.cpp.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct EngineInfo {
+    /// `"vulkan"` o `"cpu"`.
+    pub backend: &'static str,
+    pub device: Option<String>,
 }
+
+impl EngineInfo {
+    fn cpu() -> Self {
+        Self {
+            backend: "cpu",
+            device: None,
+        }
+    }
+}
+
+/// Último motor con el que se cargó un modelo.
+static ENGINE: Mutex<Option<EngineInfo>> = Mutex::new(None);
+/// Líneas informativas de whisper/ggml de la carga en curso (solo las que delatan el motor).
+static LOAD_LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static LOG_HOOK: Once = Once::new();
+
+/// Callback de logs de whisper.cpp/ggml: solo muestra avisos y errores en stderr (por defecto
+/// imprime cada token) y guarda las líneas informativas sobre el backend elegido.
+unsafe extern "C" fn log_callback(
+    level: whisper_rs::whisper_rs_sys::ggml_log_level,
+    text: *const std::ffi::c_char,
+    _user_data: *mut std::ffi::c_void,
+) {
+    if text.is_null() {
+        return;
+    }
+    // SAFETY: whisper.cpp pasa una cadena C válida y terminada en nulo.
+    let line = unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy();
+    let line = line.trim();
+    if line.is_empty() {
+        return;
+    }
+    // Diagnóstico: `ESCRIBA_LOG=1` vuelca todos los logs de whisper.cpp/ggml.
+    if std::env::var_os("ESCRIBA_LOG").is_some() {
+        eprintln!("[whisper:{level}] {line}");
+    }
+    match GGMLLogLevel::from(level) {
+        GGMLLogLevel::Warn | GGMLLogLevel::Error => eprintln!("[whisper] {line}"),
+        GGMLLogLevel::Info => {
+            if (line.contains("total size") || line.contains("failed to initialize"))
+                && let Ok(mut log) = LOAD_LOG.lock()
+                && log.len() < 64
+            {
+                log.push(line.to_string());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Enruta los logs de whisper.cpp y ggml (una sola vez).
+pub fn install_logging() {
+    LOG_HOOK.call_once(|| {
+        // SAFETY: el callback no entra en pánico ni retorna a C con unwinding.
+        unsafe { whisper_rs::set_log_callback(Some(log_callback), std::ptr::null_mut()) };
+    });
+}
+
+/// ¿Esta build puede usar GPU en este equipo? (build con Vulkan + loader presente).
+fn gpu_supported() -> bool {
+    #[cfg(windows)]
+    {
+        crate::vulkan_guard::vulkan_available()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Elige la GPU: la dedicada si hay varias. Devuelve el índice entre los dispositivos GPU/iGPU
+/// (lo que espera `gpu_device`) y su nombre. Orden de ggml: los de tipo GPU antes que iGPU, así
+/// que normalmente es 0, pero se calcula explícitamente por si cambia.
+fn pick_gpu() -> Option<(i32, String)> {
+    use whisper_rs::whisper_rs_sys as sys;
+    const TYPE_GPU: i64 = 1; // GGML_BACKEND_DEVICE_TYPE_GPU (dedicada)
+    const TYPE_IGPU: i64 = 2; // GGML_BACKEND_DEVICE_TYPE_IGPU (integrada)
+    let mut gpus: Vec<(i64, String)> = Vec::new();
+    // SAFETY: API de enumeración de ggml; los punteros devueltos son estáticos del registro.
+    unsafe {
+        for i in 0..sys::ggml_backend_dev_count() {
+            let dev = sys::ggml_backend_dev_get(i);
+            let ty = sys::ggml_backend_dev_type(dev) as i64;
+            if ty == TYPE_GPU || ty == TYPE_IGPU {
+                let desc = sys::ggml_backend_dev_description(dev);
+                let name = if desc.is_null() {
+                    "GPU".to_string()
+                } else {
+                    std::ffi::CStr::from_ptr(desc)
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                gpus.push((ty, name));
+            }
+        }
+    }
+    let idx = gpus
+        .iter()
+        .position(|(t, _)| *t == TYPE_GPU)
+        .or(if gpus.is_empty() { None } else { Some(0) })?;
+    Some((idx as i32, gpus.swap_remove(idx).1))
+}
+
+/// Motor que se usaría ahora mismo (sin cargar ningún modelo).
+fn probe_engine() -> EngineInfo {
+    install_logging();
+    if gpu_supported()
+        && let Some((_, name)) = pick_gpu()
+    {
+        return EngineInfo {
+            backend: "vulkan",
+            device: Some(name),
+        };
+    }
+    EngineInfo::cpu()
+}
+
+/// Carga un modelo ggml. Con `want_gpu` intenta Vulkan (GPU dedicada preferida) y, si no hay
+/// GPU/driver o la carga falla, reintenta en CPU. Devuelve también el motor realmente usado.
+pub fn load_context(path: &Path, want_gpu: bool) -> Result<(WhisperContext, EngineInfo), String> {
+    install_logging();
+    let err = |e| format!("No se pudo cargar el modelo (¿archivo dañado?): {e}");
+    if want_gpu
+        && gpu_supported()
+        && let Some((gpu_device, name)) = pick_gpu()
+    {
+        if let Ok(mut log) = LOAD_LOG.lock() {
+            log.clear();
+        }
+        let mut params = WhisperContextParameters::default();
+        params.use_gpu(true).gpu_device(gpu_device);
+        match WhisperContext::new_with_params(path, params) {
+            Ok(ctx) => {
+                // Confirma por los logs que whisper.cpp subió el modelo a la GPU: al cargar escribe
+                // "whisper_model_load: Vulkan1 total size = ..." (o "CPU total size" si cayó a CPU).
+                let on_gpu = LOAD_LOG.lock().is_ok_and(|log| {
+                    log.iter()
+                        .any(|l| l.contains("Vulkan") && l.contains("total size"))
+                });
+                let info = if on_gpu {
+                    EngineInfo {
+                        backend: "vulkan",
+                        device: Some(name),
+                    }
+                } else {
+                    EngineInfo::cpu()
+                };
+                set_engine(&info);
+                return Ok((ctx, info));
+            }
+            Err(e) => eprintln!("[whisper] falló la carga con GPU ({e}); reintentando en CPU"),
+        }
+    }
+    let mut params = WhisperContextParameters::default();
+    params.use_gpu(false);
+    let ctx = WhisperContext::new_with_params(path, params).map_err(err)?;
+    set_engine(&EngineInfo::cpu());
+    Ok((ctx, EngineInfo::cpu()))
+}
+
+fn set_engine(info: &EngineInfo) {
+    if let Ok(mut e) = ENGINE.lock() {
+        *e = Some(info.clone());
+    }
+}
+
+// ---------------------------------------------------------------- Whisper
 
 fn thread_count() -> i32 {
     let physical = num_cpus::get_physical();
@@ -259,7 +430,8 @@ pub async fn transcribe_local(
                 Some((cid, ctx)) if *cid == id => ctx.clone(),
                 _ => {
                     *cached = None; // libera el modelo anterior antes de cargar el nuevo
-                    let ctx = Arc::new(load_context(&path)?);
+                    let (ctx, _) = load_context(&path, true)?;
+                    let ctx = Arc::new(ctx);
                     *cached = Some((id.clone(), ctx.clone()));
                     ctx
                 }
@@ -278,6 +450,20 @@ pub async fn transcribe_local(
         jobs.remove(&request_id);
     }
     result
+}
+
+/// Motor local en uso: el del último modelo cargado o, si aún no hay ninguno, el que se usaría.
+#[tauri::command]
+pub async fn local_engine_info() -> Result<EngineInfo, String> {
+    // Enumerar dispositivos inicializa Vulkan (cientos de ms la primera vez): fuera del hilo UI.
+    tauri::async_runtime::spawn_blocking(|| {
+        if let Some(info) = ENGINE.lock().ok().and_then(|e| e.clone()) {
+            return info;
+        }
+        probe_engine()
+    })
+    .await
+    .map_err(|e| format!("No se pudo consultar el motor local: {e}"))
 }
 
 #[tauri::command]

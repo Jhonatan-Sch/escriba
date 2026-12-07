@@ -1,6 +1,7 @@
 //! Prueba real de la transcripción local (sin interfaz).
 //!
-//! Uso: `cargo run --release --example local_test -- <audio> <carpeta-modelos> [modelo] [idioma]`
+//! Uso: `cargo run --release --example local_test -- <audio> <carpeta-modelos> [modelo] [idioma] [cpu|gpu]`
+//! (`gpu` por defecto; cae a CPU si no hay GPU). Con `idioma` = `-` se autodetecta.
 //! Descarga el modelo si falta (verificando SHA-256), decodifica el audio y lo transcribe.
 
 use std::sync::Arc;
@@ -14,7 +15,8 @@ fn main() -> Result<(), String> {
     let audio_path = args.first().ok_or("falta <audio>")?;
     let dir = std::path::PathBuf::from(args.get(1).ok_or("falta <carpeta-modelos>")?);
     let model_id = args.get(2).map(String::as_str).unwrap_or("tiny");
-    let language = args.get(3).map(String::as_str);
+    let language = args.get(3).map(String::as_str).filter(|l| *l != "-");
+    let want_gpu = args.get(4).map(String::as_str) != Some("cpu");
 
     let spec = models::find_model(model_id)?;
     let model_file = models::model_path(&dir, spec);
@@ -41,7 +43,8 @@ fn main() -> Result<(), String> {
     println!("audio: {secs:.2} s, {} muestras", pcm_f32.len());
 
     let t = Instant::now();
-    let ctx = whisper::load_context(&model_file)?;
+    let (ctx, engine) = whisper::load_context(&model_file, want_gpu)?;
+    println!("motor: {} {:?}", engine.backend, engine.device);
     println!("modelo cargado en {:.2?}", t.elapsed());
     let t = Instant::now();
     let res = whisper::run_transcription(
@@ -49,9 +52,13 @@ fn main() -> Result<(), String> {
         &pcm_f32,
         language,
         Arc::new(AtomicBool::new(false)),
-        |f| println!("progreso {:.0} %", f * 100.0),
+        |_| {},
     )?;
-    println!("transcrito en {:.2?}", t.elapsed());
+    println!(
+        "transcrito en {:.2?} ({:.2} s)",
+        t.elapsed(),
+        t.elapsed().as_secs_f64()
+    );
     println!("idioma: {:?}", res.language);
     for s in &res.segments {
         println!("[{:.2} -> {:.2}] {}", s.start, s.end, s.text);

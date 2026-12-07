@@ -78,6 +78,9 @@ function App() {
           {t.engine === "local" ? (
             <div className="space-y-2">
               <Label>Modelo local</Label>
+              {t.engineLabel && (
+                <p className="text-muted-foreground text-xs">Motor local: {t.engineLabel}</p>
+              )}
               <ul className="space-y-2">
                 {t.models.map((m) => {
                   const downloading = t.download?.id === m.id;

@@ -1,0 +1,6 @@
+# Configuración de compilación compartida (local y CI).
+[env]
+# whisper.cpp con Vulkan genera rutas de más de 260 caracteres al compilar sus shaders; con el
+# generador por defecto de Visual Studio (MSBuild) eso falla en Windows. Ninja no tiene ese
+# problema. Ninja viene con las Build Tools de Visual Studio y con los runners de GitHub.
+CMAKE_GENERATOR = "Ninja"
