@@ -1,8 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
-import { AUDIO_EXTENSIONS } from "../extensions";
+import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
 import type { FileRef, Platform } from "../index";
 import { tauriLocalEngine } from "./localEngine";
 
@@ -80,5 +81,32 @@ export const tauriPlatform: Platform = {
     const path = await save({ defaultPath: suggestedName });
     if (!path) return;
     await invoke("write_text_file", { path, contents });
+  },
+
+  subscribeFileDrop({ onDrop, onHover }) {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter" || p.type === "over") {
+          onHover?.(true);
+        } else if (p.type === "leave") {
+          onHover?.(false);
+        } else if (p.type === "drop") {
+          onHover?.(false);
+          const path = p.paths.find((x) => isSupportedFile(baseName(x)));
+          if (path) onDrop({ kind: "path", path, name: baseName(path) });
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   },
 };

@@ -1,5 +1,5 @@
 import type { AudioSource } from "@/core";
-import { AUDIO_EXTENSIONS } from "../extensions";
+import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
 import type { FileRef, Platform } from "../index";
 import { decodeToSource } from "./decode";
 
@@ -54,5 +54,35 @@ export const webPlatform: Platform = {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
+  subscribeFileDrop({ onDrop, onHover }) {
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+    const onEnterOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      onHover?.(true);
+    };
+    const onLeave = (e: DragEvent) => {
+      // relatedTarget nulo = el cursor salió de la ventana.
+      if (e.relatedTarget === null) onHover?.(false);
+    };
+    const onDropEvent = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      onHover?.(false);
+      const file = Array.from(e.dataTransfer?.files ?? []).find((f) => isSupportedFile(f.name));
+      if (file) onDrop({ kind: "file", file, name: file.name });
+    };
+    window.addEventListener("dragenter", onEnterOver);
+    window.addEventListener("dragover", onEnterOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDropEvent);
+    return () => {
+      window.removeEventListener("dragenter", onEnterOver);
+      window.removeEventListener("dragover", onEnterOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDropEvent);
+    };
   },
 };

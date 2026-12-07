@@ -21,6 +21,14 @@ export interface Platform {
   openAudio(file: FileRef, onProgress?: (fraction: number) => void): Promise<AudioSource>;
   /** Guarda un archivo de texto (diálogo "Guardar como" o descarga en web). */
   saveTextFile(suggestedName: string, contents: string): Promise<void>;
+  /**
+   * Suscribe a archivos arrastrados y soltados sobre la ventana. `onHover` indica si hay
+   * archivos encima (para resaltar la zona). Devuelve la función para cancelar la suscripción.
+   */
+  subscribeFileDrop(handlers: {
+    onDrop: (file: FileRef) => void;
+    onHover?: (hovering: boolean) => void;
+  }): () => void;
   /** Motor de transcripción local, si la plataforma lo tiene. */
   localEngine?: LocalEngine;
 }

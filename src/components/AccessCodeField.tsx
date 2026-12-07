@@ -7,48 +7,46 @@ import { Label } from "@/components/ui/label";
 interface Props {
   value: string;
   onChange: (value: string) => void;
-  disabled?: boolean;
+  autoFocus?: boolean;
 }
 
-/** Campo de la clave de Groq con botón mostrar/ocultar y ayuda. */
-export function ApiKeyField({ value, onChange, disabled }: Props) {
+/** Campo del código de acceso del modo rápido (la clave del servicio), con mostrar/ocultar. */
+export function AccessCodeField({ value, onChange, autoFocus }: Props) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="space-y-2">
-      <Label htmlFor="groq-key">Clave de Groq</Label>
+      <Label htmlFor="access-code">Código de acceso</Label>
       <div className="flex gap-2">
         <Input
-          id="groq-key"
+          id="access-code"
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="gsk_..."
           autoComplete="off"
           spellCheck={false}
-          disabled={disabled}
+          autoFocus={autoFocus}
         />
         <Button
           type="button"
           variant="outline"
           size="icon"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? "Ocultar clave" : "Mostrar clave"}
+          aria-label={visible ? "Ocultar código" : "Mostrar código"}
         >
           {visible ? <EyeOff /> : <Eye />}
         </Button>
       </div>
       <p className="text-muted-foreground text-xs">
-        Consigue una clave gratuita en{" "}
+        Consíguelo gratis en{" "}
         <a
           href="https://console.groq.com/keys"
           target="_blank"
           rel="noreferrer"
           className="select-text underline"
         >
-          https://console.groq.com/keys
+          console.groq.com/keys
         </a>
-        . Fase temporal: la clave se guarda sin cifrar en este dispositivo; el almacenamiento seguro
-        llegará más adelante.
+        . Pronto: asistente guiado.
       </p>
     </div>
   );

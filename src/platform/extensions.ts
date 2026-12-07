@@ -12,3 +12,9 @@ export const AUDIO_EXTENSIONS = [
   "mov",
   "webm",
 ] as const;
+
+/** Indica si el nombre de archivo tiene una extensión de audio/video admitida. */
+export function isSupportedFile(name: string): boolean {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return (AUDIO_EXTENSIONS as readonly string[]).includes(ext);
+}

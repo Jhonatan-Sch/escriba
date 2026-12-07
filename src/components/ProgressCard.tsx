@@ -1,0 +1,33 @@
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { formatDuration } from "@/core";
+
+interface Props {
+  fileName: string;
+  stage: string;
+  /** 0..1 */
+  fraction: number;
+  remainingSec: number | null;
+  onCancel: () => void;
+}
+
+/** Transcribiendo: etapa, barra de progreso, tiempo restante y cancelar. */
+export function ProgressCard({ fileName, stage, fraction, remainingSec, onCancel }: Props) {
+  return (
+    <section className="bg-card space-y-5 rounded-2xl border p-8 text-center shadow-sm">
+      <p className="font-medium break-all">{fileName}</p>
+      <div className="space-y-3">
+        <p className="text-lg">{stage}</p>
+        <Progress value={Math.round(fraction * 100)} />
+        {remainingSec !== null && (
+          <p className="text-muted-foreground text-sm">
+            Tiempo restante: {formatDuration(remainingSec)}
+          </p>
+        )}
+      </div>
+      <Button variant="outline" onClick={onCancel}>
+        Cancelar
+      </Button>
+    </section>
+  );
+}
