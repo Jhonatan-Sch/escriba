@@ -166,4 +166,16 @@ describe("runJob", () => {
     expect(events.map((e) => e.chunkFraction)).toEqual([undefined, 0.5, 1]);
     expect(events.every((e) => e.completedChunks === 0)).toBe(true);
   });
+
+  it("withoutTimestamps: true si algún trozo vino de un proveedor sin tiempos", async () => {
+    const mixed = fakeProvider((n) => ({
+      ...okRes(`c${n}`),
+      timestamps: n === 1 ? false : undefined,
+    }));
+    const r = await runJob({ source: source(1500), provider: mixed });
+    expect(r.chunks.length).toBeGreaterThan(1);
+    expect(r.withoutTimestamps).toBe(true);
+    const normal = await runJob({ source: source(1500), provider: fakeProvider() });
+    expect(normal.withoutTimestamps).toBe(false);
+  });
 });

@@ -56,7 +56,10 @@ export function describeError(e: unknown): string {
 
 /** Nombre de un proveedor para mostrar al usuario, sin tecnicismos. */
 export function providerLabel(id: string): string {
-  return id === "local" ? "tu equipo" : "el servicio en la nube";
+  if (id === "local") return "tu equipo";
+  if (id === "cloudflare") return "Cloudflare";
+  if (id === "gemini") return "Gemini";
+  return "el servicio en la nube";
 }
 
 function capitalize(s: string): string {
@@ -91,8 +94,14 @@ export function describeTranscriber(chunks: { provider: string }[]): string {
   const total = chunks.length;
   const local = chunks.filter((c) => c.provider === "local").length;
   if (total === 0 || local === total) return "Transcrito en tu equipo";
-  if (local === 0) return "Transcrito en la nube";
-  return `Transcrito en la nube y en tu equipo (${local} de ${total} partes en tu equipo)`;
+  const clouds = [...new Set(chunks.filter((c) => c.provider !== "local").map((c) => c.provider))];
+  const named = clouds.filter((id) => id === "cloudflare" || id === "gemini");
+  const where =
+    named.length === 0 || named.length < clouds.length
+      ? "en la nube"
+      : `en ${named.map(providerLabel).join(" y ")}`;
+  if (local === 0) return `Transcrito ${where}`;
+  return `Transcrito ${where} y en tu equipo (${local} de ${total} partes en tu equipo)`;
 }
 
 /** Fracción global (0..1) del trabajo, contando el avance dentro del trozo actual. */

@@ -119,5 +119,13 @@ describe("mensajes del router", () => {
     expect(describeTranscriber(c("groq", "local", "local", "groq"))).toBe(
       "Transcrito en la nube y en tu equipo (2 de 4 partes en tu equipo)",
     );
+    expect(describeTranscriber(c("groq", "gemini"))).toBe("Transcrito en la nube");
+    expect(describeTranscriber(c("gemini", "gemini"))).toBe("Transcrito en Gemini");
+    expect(describeTranscriber(c("cloudflare", "gemini"))).toBe(
+      "Transcrito en Cloudflare y Gemini",
+    );
+    expect(describeTranscriber(c("cloudflare", "local"))).toBe(
+      "Transcrito en Cloudflare y en tu equipo (1 de 2 partes en tu equipo)",
+    );
   });
 });

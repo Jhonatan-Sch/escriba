@@ -15,6 +15,8 @@ export interface TranscriptionResult {
   language?: string;
   /** Id del proveedor que produjo el resultado. */
   provider: string;
+  /** false si los tiempos de los segmentos no son reales (p. ej. un solo segmento por trozo). */
+  timestamps?: boolean;
 }
 
 /** Capacidades declaradas por un proveedor de transcripción. */

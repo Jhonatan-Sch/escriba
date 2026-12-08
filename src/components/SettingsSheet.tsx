@@ -1,5 +1,6 @@
 import { AccessCodeField } from "@/components/AccessCodeField";
 import { ModelList } from "@/components/ModelList";
+import { MoreCloudServices } from "@/components/MoreCloudServices";
 import {
   Sheet,
   SheetContent,
@@ -17,6 +18,8 @@ interface Props {
   settings: Settings;
   local: LocalModels;
   hasLocalEngine: boolean;
+  /** La plataforma tiene un `fetch` sin CORS (escritorio): habilita Cloudflare. */
+  hasHttpFetch: boolean;
   /** Bloquea cambios que afectarían a un trabajo en curso. */
   busy: boolean;
   /** Enfocar el código de acceso al abrir (llegada desde "modo rápido"). */
@@ -63,6 +66,7 @@ export function SettingsSheet({
   settings,
   local,
   hasLocalEngine,
+  hasHttpFetch,
   busy,
   focusCloud,
 }: Props) {
@@ -111,6 +115,7 @@ export function SettingsSheet({
               onChange={settings.setApiKey}
               autoFocus={focusCloud}
             />
+            <MoreCloudServices settings={settings} hasHttpFetch={hasHttpFetch} />
           </section>
 
           {hasLocalEngine && (

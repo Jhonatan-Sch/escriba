@@ -38,6 +38,11 @@ export interface Platform {
   }): () => void;
   /** Motor de transcripción local, si la plataforma lo tiene. */
   localEngine?: LocalEngine;
+  /**
+   * `fetch` sin restricciones CORS (solo escritorio). Los servicios que no admiten peticiones
+   * desde el navegador (Cloudflare) dependen de él.
+   */
+  httpFetch?: typeof fetch;
 }
 
 /** Modelo Whisper local disponible para descargar o ya descargado. */

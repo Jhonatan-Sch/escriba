@@ -3,5 +3,17 @@
   "identifier": "default",
   "description": "Capability for the main window",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "dialog:allow-message"]
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://api.cloudflare.com/*" },
+        { "url": "https://generativelanguage.googleapis.com/*" }
+      ]
+    }
+  ]
 }

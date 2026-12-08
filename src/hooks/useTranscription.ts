@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   JobAbortedError,
+  createCloudflareProvider,
+  createGeminiProvider,
   createGroqProvider,
   createRouter,
   estimateSeconds,
@@ -17,6 +19,7 @@ import {
   type JobResult,
   type Provider,
 } from "@/core";
+import { enabledCloud } from "@/lib/cloud";
 import { createLocalStorageCooldownStore } from "@/lib/cooldowns";
 import {
   AudioReadError,
@@ -66,6 +69,8 @@ export interface TranscriptionOutput {
   baseName: string;
   /** Qué proveedor transcribió cada trozo (para informar quién lo hizo). */
   chunks: { provider: string }[];
+  /** Algún trozo vino de un servicio sin tiempos: SRT y VTT no serían precisos. */
+  withoutTimestamps: boolean;
 }
 
 /**
@@ -78,9 +83,11 @@ export function useTranscription(
   local: LocalModels,
   canStart: boolean,
 ) {
-  const { mode, language, apiKey } = settings;
+  const { mode, language, apiKey, cloudflareAccountId, cloudflareToken } = settings;
+  const { geminiApiKey, geminiConsent } = settings;
   const { activeModel, activeReady, backend, hardware, refreshEngineInfo, notifyRtfSaved } = local;
   const localEngine = platform?.localEngine;
+  const httpFetch = platform?.httpFetch;
 
   const [file, setFile] = useState<FileRef | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -171,8 +178,31 @@ export function useTranscription(
       // Modo local: solo el equipo (el audio nunca sale). Modo nube: servicio en la nube y,
       // si está listo, el equipo como último recurso.
       const providers: Provider[] = [];
-      if (mode === "cloud" && apiKey.trim() !== "") {
-        providers.push(createGroqProvider({ apiKey: apiKey.trim() }));
+      if (mode === "cloud") {
+        const cloud = enabledCloud(
+          { apiKey, cloudflareAccountId, cloudflareToken, geminiApiKey, geminiConsent },
+          httpFetch !== undefined,
+        );
+        if (cloud.groq) providers.push(createGroqProvider({ apiKey: apiKey.trim() }));
+        if (cloud.cloudflare && httpFetch) {
+          providers.push(
+            createCloudflareProvider({
+              accountId: cloudflareAccountId.trim(),
+              apiToken: cloudflareToken.trim(),
+              fetchFn: httpFetch,
+            }),
+          );
+        }
+        if (cloud.gemini) {
+          // En escritorio sale por Rust: la subida de archivos lee una cabecera de respuesta
+          // (x-goog-upload-url) que el navegador solo ve si Google la expone por CORS.
+          providers.push(
+            createGeminiProvider({
+              apiKey: geminiApiKey.trim(),
+              ...(httpFetch ? { fetchFn: httpFetch } : {}),
+            }),
+          );
+        }
       }
       if (localEngine && (mode === "local" || activeReady)) {
         providers.push(localEngine.createProvider(activeModel));
@@ -230,6 +260,7 @@ export function useTranscription(
         elapsedSec: (end - startedAt) / 1000,
         baseName: file.name.replace(/\.[^.]+$/, "") || "transcripcion",
         chunks: result.chunks.map((c) => ({ provider: c.provider })),
+        withoutTimestamps: result.withoutTimestamps,
       });
     } catch (e) {
       if (e instanceof JobAbortedError) setCancelled(true);
@@ -259,6 +290,11 @@ export function useTranscription(
     activeModel,
     activeReady,
     apiKey,
+    cloudflareAccountId,
+    cloudflareToken,
+    geminiApiKey,
+    geminiConsent,
+    httpFetch,
     language,
     refreshEngineInfo,
     notifyRtfSaved,

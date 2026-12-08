@@ -21,6 +21,11 @@ interface Props {
   onNew: () => void;
 }
 
+/** Formatos que necesitan marcas de tiempo. */
+const TIMED_KINDS: ExportKind[] = ["srt", "vtt"];
+const NO_TIMES_NOTE =
+  "Parte del audio se transcribió con un servicio que no da tiempos; los subtítulos no serían precisos.";
+
 /** Resultado: texto legible, información y acciones. */
 const EXPORT_OPTIONS: { kind: ExportKind; icon: ReactNode; label: string; hint: string }[] = [
   { kind: "txt", icon: <FileText />, label: "Texto (.txt)", hint: "Texto plano, sin formato" },
@@ -74,7 +79,11 @@ export function ResultView({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-64">
             {EXPORT_OPTIONS.map((o) => (
-              <DropdownMenuItem key={o.kind} onSelect={() => onExport(o.kind)}>
+              <DropdownMenuItem
+                key={o.kind}
+                disabled={output.withoutTimestamps && TIMED_KINDS.includes(o.kind)}
+                onSelect={() => onExport(o.kind)}
+              >
                 {o.icon}
                 <span className="flex flex-col">
                   <span>{o.label}</span>
@@ -82,6 +91,9 @@ export function ResultView({
                 </span>
               </DropdownMenuItem>
             ))}
+            {output.withoutTimestamps && (
+              <p className="text-muted-foreground px-2 py-1.5 text-xs">{NO_TIMES_NOTE}</p>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <Button variant="ghost" className="ml-auto" onClick={onNew}>

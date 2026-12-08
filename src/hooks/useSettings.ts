@@ -8,6 +8,10 @@ const KEY_STORAGE = "escriba.groqApiKey";
 const MODEL_STORAGE = "escriba.localModel";
 const MODE_STORAGE = "escriba.mode";
 const LANGUAGE_STORAGE = "escriba.language";
+const CF_ACCOUNT_STORAGE = "escriba.cloudflareAccountId";
+const CF_TOKEN_STORAGE = "escriba.cloudflareToken";
+const GEMINI_KEY_STORAGE = "escriba.geminiApiKey";
+const GEMINI_CONSENT_STORAGE = "escriba.geminiConsent";
 
 function read(key: string): string | null {
   try {
@@ -46,6 +50,10 @@ export function useSettings(hasLocalEngine: boolean) {
   const [language, setLanguage] = usePersisted(LANGUAGE_STORAGE, "auto");
   const [storedMode, setMode] = usePersisted(MODE_STORAGE, "local");
   const [apiKey, setApiKey] = usePersisted(KEY_STORAGE, "");
+  const [cloudflareAccountId, setCloudflareAccountId] = usePersisted(CF_ACCOUNT_STORAGE, "");
+  const [cloudflareToken, setCloudflareToken] = usePersisted(CF_TOKEN_STORAGE, "");
+  const [geminiApiKey, setGeminiApiKey] = usePersisted(GEMINI_KEY_STORAGE, "");
+  const [geminiConsentRaw, setGeminiConsentRaw] = usePersisted(GEMINI_CONSENT_STORAGE, "");
   // Modelo elegido a mano; "" = nunca eligió (se usa el recomendado).
   const [chosenModel, setChosenModel] = usePersisted(MODEL_STORAGE, "");
 
@@ -58,6 +66,14 @@ export function useSettings(hasLocalEngine: boolean) {
     setMode: setMode as (m: Mode) => void,
     apiKey,
     setApiKey,
+    cloudflareAccountId,
+    setCloudflareAccountId,
+    cloudflareToken,
+    setCloudflareToken,
+    geminiApiKey,
+    setGeminiApiKey,
+    geminiConsent: geminiConsentRaw === "1",
+    setGeminiConsent: (v: boolean) => setGeminiConsentRaw(v ? "1" : ""),
     chosenModel: chosenModel || null,
     setChosenModel,
   };

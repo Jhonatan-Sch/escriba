@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
@@ -35,6 +36,8 @@ async function openViaWebView(
 /** Implementación de Platform para escritorio: decodificación y lectura de trozos en Rust. */
 export const tauriPlatform: Platform = {
   localEngine: tauriLocalEngine,
+  // Sin restricciones CORS; el permiso de la app lo limita a api.cloudflare.com.
+  httpFetch: tauriFetch as typeof fetch,
 
   async pickAudioFile(): Promise<FileRef | null> {
     const selected = await open({

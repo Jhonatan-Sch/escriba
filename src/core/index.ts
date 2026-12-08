@@ -7,4 +7,6 @@ export * from "./exporters";
 export * from "./job";
 export * from "./router";
 export * from "./providers/groq";
+export * from "./providers/cloudflare";
+export * from "./providers/gemini";
 export * from "./models";

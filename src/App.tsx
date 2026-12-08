@@ -12,6 +12,7 @@ import { useLocalModels } from "@/hooks/useLocalModels";
 import { usePlatform } from "@/hooks/usePlatform";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscription } from "@/hooks/useTranscription";
+import { enabledCloud } from "@/lib/cloud";
 import { overallFraction, stageLabel } from "@/lib/messages";
 
 function App() {
@@ -23,7 +24,7 @@ function App() {
   const [focusCloud, setFocusCloud] = useState(false);
 
   const { mode } = settings;
-  const hasCode = settings.apiKey.trim() !== "";
+  const hasCode = enabledCloud(settings, platform?.httpFetch !== undefined).any;
   // En la nube sin código aún se puede transcribir en el equipo si el motor está listo.
   const localUsable = hasLocalEngine && local.activeReady;
   const needsAccessCode = mode === "cloud" && !hasCode && !localUsable;
@@ -140,6 +141,7 @@ function App() {
         settings={settings}
         local={local}
         hasLocalEngine={hasLocalEngine}
+        hasHttpFetch={platform?.httpFetch !== undefined}
         busy={t.busy}
         focusCloud={focusCloud}
       />

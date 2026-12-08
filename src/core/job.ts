@@ -38,6 +38,8 @@ export interface JobResult {
   segments: Segment[];
   chunks: { index: number; start: number; end: number; provider: string }[];
   language?: string;
+  /** true si algún trozo vino de un proveedor sin marcas de tiempo (SRT/VTT no serían precisos). */
+  withoutTimestamps: boolean;
 }
 
 const MAX_RETRIES = 3;
@@ -147,5 +149,6 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
       provider: result.provider,
     })),
     language: language ?? detected,
+    withoutTimestamps: done.some(({ result }) => result.timestamps === false),
   };
 }
