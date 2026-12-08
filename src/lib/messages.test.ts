@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { AuthError, FatalProviderError, RateLimitError, type JobProgress } from "@/core";
+import {
+  AllProvidersFailedError,
+  AuthError,
+  FatalProviderError,
+  RateLimitError,
+  TransientError,
+  type JobProgress,
+} from "@/core";
 import {
   AudioReadError,
   describeError,
+  describeRouterEvent,
+  describeTranscriber,
   formatAudioLength,
   formatElapsed,
   formatSize,
@@ -72,5 +81,43 @@ describe("formatos", () => {
   it("tamaño", () => {
     expect(formatSize(466 * 1024 * 1024)).toBe("466 MB");
     expect(formatSize(1.5 * 1024 * 1024 * 1024)).toBe("1.5 GB");
+  });
+});
+
+describe("mensajes del router", () => {
+  it("describeError de AllProvidersFailedError según las causas", () => {
+    const mk = (...errs: Error[]) =>
+      describeError(
+        new AllProvidersFailedError(
+          "x",
+          errs.map((error) => ({ providerId: "p", error })),
+        ),
+      );
+    expect(mk(new AuthError("x", "groq"))).toMatch(/Ajustes/);
+    expect(mk(new TransientError("x", "groq"))).toMatch(/En este equipo/);
+    expect(mk()).toMatch(/ningún método|No hay/i);
+    expect(mk(new FatalProviderError("x", "groq"))).toMatch(/ninguno de los métodos/);
+  });
+
+  it("describeRouterEvent usa nombres amables", () => {
+    expect(
+      describeRouterEvent({ type: "fallback", from: "groq", to: "local", reason: "rate-limit" }),
+    ).toBe("El servicio en la nube alcanzó su límite gratuito. Continuamos en tu equipo.");
+    expect(describeRouterEvent({ type: "attempt", providerId: "groq" })).toBeNull();
+    expect(
+      describeRouterEvent({ type: "skipped", providerId: "groq", reason: "cooldown" }),
+    ).toMatch(/límite gratuito/);
+    expect(
+      describeRouterEvent({ type: "skipped", providerId: "groq", reason: "disabled" }),
+    ).toBeNull();
+  });
+
+  it("describeTranscriber: local, nube y mixto", () => {
+    const c = (...p: string[]) => p.map((provider) => ({ provider }));
+    expect(describeTranscriber(c("local", "local"))).toBe("Transcrito en tu equipo");
+    expect(describeTranscriber(c("groq", "groq"))).toBe("Transcrito en la nube");
+    expect(describeTranscriber(c("groq", "local", "local", "groq"))).toBe(
+      "Transcrito en la nube y en tu equipo (2 de 4 partes en tu equipo)",
+    );
   });
 });

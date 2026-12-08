@@ -1,7 +1,7 @@
 import { Check, Copy, FileText, Subtitles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { languageName } from "@/lib/languages";
-import { formatAudioLength, formatElapsed } from "@/lib/messages";
+import { describeTranscriber, formatAudioLength, formatElapsed } from "@/lib/messages";
 import type { TranscriptionOutput } from "@/hooks/useTranscription";
 
 interface Props {
@@ -24,7 +24,7 @@ export function ResultView({ output, copied, actionError, onCopy, onExport, onNe
       </div>
       <p className="text-muted-foreground text-xs">
         Idioma: {languageName(output.language)} · {formatAudioLength(output.durationSec)} de audio ·
-        transcrito en {formatElapsed(output.elapsedSec)}
+        transcrito en {formatElapsed(output.elapsedSec)} · {describeTranscriber(output.chunks)}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={onCopy}>

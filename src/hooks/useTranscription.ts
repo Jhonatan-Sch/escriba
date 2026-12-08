@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   JobAbortedError,
   createGroqProvider,
+  createRouter,
   estimateSeconds,
   runJob,
   toSrt,
@@ -9,8 +10,16 @@ import {
   type Backend,
   type JobProgress,
   type JobResult,
+  type Provider,
 } from "@/core";
-import { AudioReadError, describeError, overallFraction, remainingSeconds } from "@/lib/messages";
+import { createLocalStorageCooldownStore } from "@/lib/cooldowns";
+import {
+  AudioReadError,
+  describeError,
+  describeRouterEvent,
+  overallFraction,
+  remainingSeconds,
+} from "@/lib/messages";
 import { loadRtf, saveRtf } from "@/lib/rtf";
 import type { FileRef, Platform } from "@/platform";
 import type { LocalModels } from "./useLocalModels";
@@ -18,6 +27,9 @@ import type { Settings } from "./useSettings";
 
 /** Modelos ya usados en esta sesión de la app (el motor los tiene cargados y "en caliente"). */
 const warmModels = new Set<string>();
+
+/** Cuotas agotadas, recordadas entre transcripciones y reinicios. */
+const cooldowns = createLocalStorageCooldownStore();
 
 export type Phase = "idle" | "preparing" | "transcribing";
 
@@ -30,6 +42,8 @@ export interface TranscriptionOutput {
   /** Tiempo que tardó la transcripción, en segundos. */
   elapsedSec: number;
   baseName: string;
+  /** Qué proveedor transcribió cada trozo (para informar quién lo hizo). */
+  chunks: { provider: string }[];
 }
 
 /**
@@ -43,7 +57,7 @@ export function useTranscription(
   canStart: boolean,
 ) {
   const { mode, language, apiKey } = settings;
-  const { activeModel, backend, hardware, refreshEngineInfo, notifyRtfSaved } = local;
+  const { activeModel, activeReady, backend, hardware, refreshEngineInfo, notifyRtfSaved } = local;
   const localEngine = platform?.localEngine;
 
   const [file, setFile] = useState<FileRef | null>(null);
@@ -53,6 +67,7 @@ export function useTranscription(
   const [output, setOutput] = useState<TranscriptionOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -107,10 +122,10 @@ export function useTranscription(
     setCancelled(false);
     setActionError(null);
     setOutput(null);
+    setNotice(null);
     setJobProgress(null);
     setPrepareProgress(0);
     setPhase("preparing");
-    const useLocal = mode === "local" && localEngine !== undefined;
     let source: Awaited<ReturnType<Platform["openAudio"]>> | null = null;
     try {
       try {
@@ -130,12 +145,26 @@ export function useTranscription(
       // velocidad real, así que en frío solo medimos desde que termina el primer trozo.
       const warm = warmModels.has(activeModel);
       let firstChunkDoneAt: number | null = null;
+      // Modo local: solo el equipo (el audio nunca sale). Modo nube: servicio en la nube y,
+      // si está listo, el equipo como último recurso.
+      const providers: Provider[] = [];
+      if (mode === "cloud" && apiKey.trim() !== "") {
+        providers.push(createGroqProvider({ apiKey: apiKey.trim() }));
+      }
+      if (localEngine && (mode === "local" || activeReady)) {
+        providers.push(localEngine.createProvider(activeModel));
+      }
+      const router = createRouter({
+        providers,
+        cooldowns,
+        onEvent: (e) => {
+          const msg = describeRouterEvent(e);
+          if (msg) setNotice(msg);
+        },
+      });
       const result: JobResult = await runJob({
         source,
-        provider:
-          useLocal && localEngine
-            ? localEngine.createProvider(activeModel)
-            : createGroqProvider({ apiKey: apiKey.trim() }),
+        provider: router,
         language: language === "auto" ? undefined : language,
         onProgress: (p) => {
           if (firstChunkDoneAt === null && p.completedChunks >= 1) firstChunkDoneAt = Date.now();
@@ -144,8 +173,11 @@ export function useTranscription(
         signal: controller.signal,
       });
       const end = Date.now();
-      if (useLocal && source.durationSec > 0) {
-        warmModels.add(activeModel);
+      const localChunks = result.chunks.filter((c) => c.provider === "local").length;
+      // Solo se mide la velocidad si TODOS los trozos los hizo el equipo.
+      const allLocal = result.chunks.length > 0 && localChunks === result.chunks.length;
+      if (localChunks > 0) warmModels.add(activeModel);
+      if (allLocal && source.durationSec > 0) {
         // RTF = segundos de transcripción / segundos de audio (sin la preparación del audio).
         let rtf: number | undefined;
         if (warm) {
@@ -172,6 +204,7 @@ export function useTranscription(
         durationSec: source.durationSec,
         elapsedSec: (end - startedAt) / 1000,
         baseName: file.name.replace(/\.[^.]+$/, "") || "transcripcion",
+        chunks: result.chunks.map((c) => ({ provider: c.provider })),
       });
     } catch (e) {
       if (e instanceof JobAbortedError) setCancelled(true);
@@ -188,6 +221,7 @@ export function useTranscription(
       abortRef.current = null;
       setPhase("idle");
       setJobProgress(null);
+      setNotice(null);
       setTranscribeStart(null);
       refreshEngineInfo();
     }
@@ -198,6 +232,7 @@ export function useTranscription(
     mode,
     localEngine,
     activeModel,
+    activeReady,
     apiKey,
     language,
     refreshEngineInfo,
@@ -265,6 +300,7 @@ export function useTranscription(
     busy: phase !== "idle",
     prepareProgress,
     jobProgress,
+    notice,
     output,
     error,
     actionError,

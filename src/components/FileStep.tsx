@@ -19,6 +19,8 @@ interface Props {
   language: string;
   /** En modo nube sin código de acceso no se puede transcribir. */
   needsAccessCode: boolean;
+  /** Si hay motor en el equipo, se sugiere también como alternativa. */
+  hasLocalEngine: boolean;
   onPick: () => void;
   onStart: () => void;
   onLanguageChange: (code: string) => void;
@@ -32,6 +34,7 @@ export function FileStep({
   mode,
   language,
   needsAccessCode,
+  hasLocalEngine,
   onPick,
   onStart,
   onLanguageChange,
@@ -68,7 +71,9 @@ export function FileStep({
           {needsAccessCode ? (
             <div className="space-y-2">
               <p className="text-muted-foreground text-sm">
-                Para usar el modo rápido en la nube necesitas un código de acceso.
+                {hasLocalEngine
+                  ? "Para usar el modo rápido en la nube necesitas un código de acceso, o descargar el motor de tu equipo en Ajustes."
+                  : "Para usar el modo rápido en la nube necesitas un código de acceso."}
               </p>
               <Button size="lg" onClick={onOpenCloudSettings}>
                 Añadir código de acceso

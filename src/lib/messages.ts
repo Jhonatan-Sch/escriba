@@ -1,9 +1,11 @@
 import {
+  AllProvidersFailedError,
   AuthError,
   FatalProviderError,
   RateLimitError,
   TransientError,
   type JobProgress,
+  type RouterEvent,
 } from "@/core";
 
 /** El archivo no se pudo abrir o decodificar (distinto de un fallo del motor de transcripción). */
@@ -16,6 +18,20 @@ export class AudioReadError extends Error {
 
 /** Convierte cualquier error del flujo en un mensaje amable, sin tecnicismos. */
 export function describeError(e: unknown): string {
+  if (e instanceof AllProvidersFailedError) {
+    const causes = e.causes.map((c) => c.error);
+    const base = "No pudimos completar la transcripción con ninguno de los métodos disponibles.";
+    if (causes.length === 0) {
+      return "No hay ningún método de transcripción disponible. Añade un código de acceso o descarga el motor de tu equipo en Ajustes.";
+    }
+    if (causes.some((c) => c instanceof AuthError)) {
+      return `${base} El código de acceso no es válido: revísalo en Ajustes.`;
+    }
+    if (causes.some((c) => c instanceof TransientError)) {
+      return `${base} Comprueba tu conexión a internet o usa la opción "En este equipo".`;
+    }
+    return `${base} Inténtalo de nuevo o prueba con otro archivo.`;
+  }
   if (e instanceof AuthError) {
     return "El código del modo rápido no es válido. Revísalo en Ajustes.";
   }
@@ -36,6 +52,47 @@ export function describeError(e: unknown): string {
       : "El servicio en la nube no pudo procesar este archivo. Prueba con otro archivo.";
   }
   return "Algo salió mal. Inténtalo de nuevo.";
+}
+
+/** Nombre de un proveedor para mostrar al usuario, sin tecnicismos. */
+export function providerLabel(id: string): string {
+  return id === "local" ? "tu equipo" : "el servicio en la nube";
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Aviso amable para un evento del router; null si no merece avisar al usuario. */
+export function describeRouterEvent(e: RouterEvent): string | null {
+  if (e.type === "attempt") return null;
+  if (e.type === "skipped") {
+    if (e.reason === "cooldown") {
+      return `${capitalize(providerLabel(e.providerId))} sigue en su límite gratuito. Usamos otro método.`;
+    }
+    return null;
+  }
+  const from = capitalize(providerLabel(e.from));
+  const to = providerLabel(e.to);
+  switch (e.reason) {
+    case "rate-limit":
+      return `${from} alcanzó su límite gratuito. Continuamos en ${to}.`;
+    case "auth":
+      return `El código de acceso no es válido. Continuamos en ${to}.`;
+    case "transient":
+      return `${from} no responde. Continuamos en ${to}.`;
+    default:
+      return `${from} no pudo procesar una parte. Continuamos en ${to}.`;
+  }
+}
+
+/** Quién transcribió: "Transcrito en tu equipo", "…en la nube" o mixto con el detalle. */
+export function describeTranscriber(chunks: { provider: string }[]): string {
+  const total = chunks.length;
+  const local = chunks.filter((c) => c.provider === "local").length;
+  if (total === 0 || local === total) return "Transcrito en tu equipo";
+  if (local === 0) return "Transcrito en la nube";
+  return `Transcrito en la nube y en tu equipo (${local} de ${total} partes en tu equipo)`;
 }
 
 /** Fracción global (0..1) del trabajo, contando el avance dentro del trozo actual. */

@@ -28,3 +28,14 @@ export class AuthError extends ProviderError {}
 
 /** Error 4xx no recuperable (p. ej. 413 archivo demasiado grande). */
 export class FatalProviderError extends ProviderError {}
+
+/** Ningún proveedor pudo completar el trabajo (o no había ninguno utilizable). */
+export class AllProvidersFailedError extends ProviderError {
+  constructor(
+    message: string,
+    public readonly causes: { providerId: string; error: unknown }[],
+    providerId = "router",
+  ) {
+    super(message, providerId);
+  }
+}

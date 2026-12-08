@@ -23,8 +23,11 @@ function App() {
   const [focusCloud, setFocusCloud] = useState(false);
 
   const { mode } = settings;
-  const needsAccessCode = mode === "cloud" && settings.apiKey.trim() === "";
-  const canStart = mode === "local" ? local.activeReady : !needsAccessCode;
+  const hasCode = settings.apiKey.trim() !== "";
+  // En la nube sin código aún se puede transcribir en el equipo si el motor está listo.
+  const localUsable = hasLocalEngine && local.activeReady;
+  const needsAccessCode = mode === "cloud" && !hasCode && !localUsable;
+  const canStart = mode === "local" ? local.activeReady : hasCode || localUsable;
   const t = useTranscription(platform, settings, local, canStart);
 
   const loading = platform === null || (mode === "local" && !local.loaded);
@@ -49,6 +52,7 @@ function App() {
         stage={stageLabel(phase, t.jobProgress)}
         fraction={fraction}
         remainingSec={t.remainingSec}
+        notice={t.notice}
         onCancel={t.cancel}
       />
     );
@@ -104,6 +108,7 @@ function App() {
         mode={mode}
         language={settings.language}
         needsAccessCode={needsAccessCode}
+        hasLocalEngine={hasLocalEngine}
         onPick={t.pickFile}
         onStart={t.start}
         onLanguageChange={settings.setLanguage}
