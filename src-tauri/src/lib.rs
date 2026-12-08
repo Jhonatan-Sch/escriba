@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod hardware;
 pub mod models;
+pub mod secrets;
 #[cfg(windows)]
 pub mod vulkan_guard;
 pub mod whisper;
@@ -32,7 +33,10 @@ pub fn run() {
             whisper::transcribe_local,
             whisper::cancel_local,
             whisper::local_engine_info,
-            hardware::hardware_info
+            hardware::hardware_info,
+            secrets::secret_get,
+            secrets::secret_set,
+            secrets::secret_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

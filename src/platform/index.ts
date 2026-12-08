@@ -43,6 +43,21 @@ export interface Platform {
    * desde el navegador (Cloudflare) dependen de él.
    */
   httpFetch?: typeof fetch;
+  /** Almacén de secretos (claves de los servicios en la nube). */
+  secrets: SecretStore;
+}
+
+/**
+ * Almacén de secretos. En escritorio es el llavero del sistema (`secure: true`); en el
+ * navegador es localStorage, sin cifrar (`secure: false`).
+ */
+export interface SecretStore {
+  /** `null` si no existe. */
+  get(name: string): Promise<string | null>;
+  set(name: string, value: string): Promise<void>;
+  delete(name: string): Promise<void>;
+  /** El valor se guarda cifrado por el sistema operativo. */
+  secure: boolean;
 }
 
 /** Modelo Whisper local disponible para descargar o ya descargado. */

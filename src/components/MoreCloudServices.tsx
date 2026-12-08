@@ -25,12 +25,14 @@ function SecretField({
   label,
   value,
   onChange,
+  onBlur,
   disabled,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onBlur?: () => void;
   disabled?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
@@ -43,6 +45,7 @@ function SecretField({
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           autoComplete="off"
           spellCheck={false}
           disabled={disabled}
@@ -92,6 +95,7 @@ export function MoreCloudServices({ settings, hasHttpFetch }: Props) {
             label="Token"
             value={settings.cloudflareToken}
             onChange={settings.setCloudflareToken}
+            onBlur={settings.flushSecrets}
             disabled={!hasHttpFetch}
           />
           <p className="text-muted-foreground text-xs">
@@ -110,6 +114,7 @@ export function MoreCloudServices({ settings, hasHttpFetch }: Props) {
             label="Clave"
             value={settings.geminiApiKey}
             onChange={settings.setGeminiApiKey}
+            onBlur={settings.flushSecrets}
           />
           <label className="flex items-start gap-2 text-sm">
             <input

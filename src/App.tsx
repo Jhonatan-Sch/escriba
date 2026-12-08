@@ -18,7 +18,7 @@ import { overallFraction, stageLabel } from "@/lib/messages";
 function App() {
   const platform = usePlatform();
   const hasLocalEngine = platform?.localEngine !== undefined;
-  const settings = useSettings(hasLocalEngine);
+  const settings = useSettings(hasLocalEngine, platform?.secrets ?? null);
   const local = useLocalModels(platform, settings.chosenModel);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusCloud, setFocusCloud] = useState(false);
@@ -31,7 +31,9 @@ function App() {
   const canStart = mode === "local" ? local.activeReady : hasCode || localUsable;
   const t = useTranscription(platform, settings, local, canStart);
 
-  const loading = platform === null || (mode === "local" && !local.loaded);
+  // Sin los secretos cargados no se decide el modo ni se dice que falta el código.
+  const loading =
+    platform === null || !settings.secretsLoaded || (mode === "local" && !local.loaded);
   const showWelcome = mode === "local" && !local.activeReady;
   const showFileStep = !loading && !t.busy && !t.output && !t.error && !t.cancelled && !showWelcome;
   const hovering = useFileDrop(platform, showFileStep, t.selectFile);

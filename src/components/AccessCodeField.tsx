@@ -7,11 +7,12 @@ import { Label } from "@/components/ui/label";
 interface Props {
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   autoFocus?: boolean;
 }
 
 /** Campo del código de acceso del modo rápido (la clave del servicio), con mostrar/ocultar. */
-export function AccessCodeField({ value, onChange, autoFocus }: Props) {
+export function AccessCodeField({ value, onChange, onBlur, autoFocus }: Props) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="space-y-2">
@@ -22,6 +23,7 @@ export function AccessCodeField({ value, onChange, autoFocus }: Props) {
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           autoComplete="off"
           spellCheck={false}
           autoFocus={autoFocus}

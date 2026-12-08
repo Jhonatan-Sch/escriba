@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AccessCodeField } from "@/components/AccessCodeField";
 import { ModelList } from "@/components/ModelList";
 import { MoreCloudServices } from "@/components/MoreCloudServices";
+import { SecretsNote } from "@/components/SecretsNote";
 import {
   Sheet,
   SheetContent,
@@ -77,7 +78,14 @@ export function SettingsSheet({
   const showBackupHint =
     hasLocalEngine && settings.mode === "cloud" && local.loaded && !local.activeReady;
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        // Al cerrar se guarda lo último escrito sin esperar al retraso.
+        if (!o) settings.flushSecrets();
+        onOpenChange(o);
+      }}
+    >
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Ajustes</SheetTitle>
@@ -119,9 +127,11 @@ export function SettingsSheet({
             <AccessCodeField
               value={settings.apiKey}
               onChange={settings.setApiKey}
+              onBlur={settings.flushSecrets}
               autoFocus={focusCloud}
             />
             <MoreCloudServices settings={settings} hasHttpFetch={hasHttpFetch} />
+            <SecretsNote secure={settings.secretsSecure} fellBack={settings.secretsFellBack} />
             {showBackupHint && (
               <div
                 role="note"

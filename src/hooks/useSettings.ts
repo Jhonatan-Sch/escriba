@@ -1,16 +1,22 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  emptySecrets,
+  loadSecrets,
+  saveSecret,
+  type SecretName,
+  type SecretValues,
+} from "@/lib/secrets";
+import type { SecretStore } from "@/platform";
 
 /** Dónde se transcribe: en este equipo o en la nube. */
 export type Mode = "local" | "cloud";
 
 // Claves existentes: no cambiar, para no perder los datos de quien ya usa la app.
-const KEY_STORAGE = "escriba.groqApiKey";
+// (Los secretos —groqApiKey, cloudflareToken, geminiApiKey— viven en el almacén seguro.)
 const MODEL_STORAGE = "escriba.localModel";
 const MODE_STORAGE = "escriba.mode";
 const LANGUAGE_STORAGE = "escriba.language";
 const CF_ACCOUNT_STORAGE = "escriba.cloudflareAccountId";
-const CF_TOKEN_STORAGE = "escriba.cloudflareToken";
-const GEMINI_KEY_STORAGE = "escriba.geminiApiKey";
 const GEMINI_CONSENT_STORAGE = "escriba.geminiConsent";
 
 function read(key: string): string | null {
@@ -42,17 +48,90 @@ function usePersisted(key: string, fallback: string) {
   return [value, set] as const;
 }
 
+/** Espera tras la última pulsación antes de escribir un secreto en el almacén. */
+const SAVE_DELAY_MS = 500;
+
 /**
- * Preferencias del usuario, guardadas en localStorage.
- * `hasLocalEngine` fuerza el modo nube cuando la plataforma no tiene motor local (web).
+ * Secretos en el almacén de la plataforma (llavero del sistema en escritorio). La carga es
+ * asíncrona: `loaded` es false hasta tener los valores. Las escrituras se retrasan
+ * (debounce) y `flush` guarda de inmediato lo pendiente.
  */
-export function useSettings(hasLocalEngine: boolean) {
+function useSecrets(store: SecretStore | null) {
+  const [values, setValues] = useState<SecretValues>(emptySecrets);
+  const [loaded, setLoaded] = useState(false);
+  const [fellBack, setFellBack] = useState(false);
+  const pending = useRef(new Map<SecretName, string>());
+  const timers = useRef(new Map<SecretName, ReturnType<typeof setTimeout>>());
+  // Cadena de escrituras: se aplican en orden aunque el almacén sea lento.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (!store) return;
+    let alive = true;
+    loadSecrets(store, localStorage)
+      .then((r) => {
+        if (!alive) return;
+        setValues(r.values);
+        if (r.fellBack) setFellBack(true);
+      })
+      .catch((e) => {
+        console.warn("No se pudieron cargar los secretos.", e);
+        if (alive) setFellBack(true);
+      })
+      .finally(() => alive && setLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, [store]);
+
+  const flush = useCallback(() => {
+    if (!store) return;
+    for (const t of timers.current.values()) clearTimeout(t);
+    timers.current.clear();
+    const entries = [...pending.current];
+    pending.current.clear();
+    for (const [name, value] of entries) {
+      queue.current = queue.current.then(async () => {
+        const r = await saveSecret(store, localStorage, name, value);
+        if (r.fellBack) setFellBack(true);
+      });
+    }
+  }, [store]);
+
+  const set = useCallback(
+    (name: SecretName, value: string) => {
+      // Antes de cargar se ignora: evita pisar con vacío un valor que aún no llegó.
+      if (!loaded) return;
+      setValues((v) => ({ ...v, [name]: value }));
+      pending.current.set(name, value);
+      clearTimeout(timers.current.get(name));
+      timers.current.set(name, setTimeout(flush, SAVE_DELAY_MS));
+    },
+    [loaded, flush],
+  );
+
+  // Guarda lo pendiente al cerrar la ventana o desmontar.
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [flush]);
+
+  return { values, loaded, fellBack, set, flush };
+}
+
+/**
+ * Preferencias del usuario: ajustes en localStorage y claves en el almacén de secretos.
+ * `hasLocalEngine` fuerza el modo nube cuando la plataforma no tiene motor local (web).
+ * `secretStore` es `null` mientras la plataforma carga.
+ */
+export function useSettings(hasLocalEngine: boolean, secretStore: SecretStore | null) {
   const [language, setLanguage] = usePersisted(LANGUAGE_STORAGE, "auto");
   const [storedMode, setMode] = usePersisted(MODE_STORAGE, "local");
-  const [apiKey, setApiKey] = usePersisted(KEY_STORAGE, "");
+  const secrets = useSecrets(secretStore);
   const [cloudflareAccountId, setCloudflareAccountId] = usePersisted(CF_ACCOUNT_STORAGE, "");
-  const [cloudflareToken, setCloudflareToken] = usePersisted(CF_TOKEN_STORAGE, "");
-  const [geminiApiKey, setGeminiApiKey] = usePersisted(GEMINI_KEY_STORAGE, "");
   const [geminiConsentRaw, setGeminiConsentRaw] = usePersisted(GEMINI_CONSENT_STORAGE, "");
   // Modelo elegido a mano; "" = nunca eligió (se usa el recomendado).
   const [chosenModel, setChosenModel] = usePersisted(MODEL_STORAGE, "");
@@ -64,14 +143,22 @@ export function useSettings(hasLocalEngine: boolean) {
     setLanguage,
     mode,
     setMode: setMode as (m: Mode) => void,
-    apiKey,
-    setApiKey,
+    apiKey: secrets.values.groqApiKey,
+    setApiKey: (v: string) => secrets.set("groqApiKey", v),
     cloudflareAccountId,
     setCloudflareAccountId,
-    cloudflareToken,
-    setCloudflareToken,
-    geminiApiKey,
-    setGeminiApiKey,
+    cloudflareToken: secrets.values.cloudflareToken,
+    setCloudflareToken: (v: string) => secrets.set("cloudflareToken", v),
+    geminiApiKey: secrets.values.geminiApiKey,
+    setGeminiApiKey: (v: string) => secrets.set("geminiApiKey", v),
+    /** Los secretos ya se leyeron del almacén (hasta entonces las claves están vacías). */
+    secretsLoaded: secrets.loaded,
+    /** Escribe ya los secretos pendientes (al perder el foco o cerrar Ajustes). */
+    flushSecrets: secrets.flush,
+    /** El almacén es el llavero del sistema (false en el navegador). */
+    secretsSecure: secretStore?.secure ?? false,
+    /** El almacén seguro falló y algún secreto está en localStorage sin cifrar. */
+    secretsFellBack: secrets.fellBack,
     geminiConsent: geminiConsentRaw === "1",
     setGeminiConsent: (v: boolean) => setGeminiConsentRaw(v ? "1" : ""),
     chosenModel: chosenModel || null,

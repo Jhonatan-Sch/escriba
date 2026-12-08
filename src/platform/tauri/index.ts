@@ -5,7 +5,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
-import type { FileRef, Platform } from "../index";
+import type { FileRef, Platform, SecretStore } from "../index";
 import { tauriLocalEngine } from "./localEngine";
 
 interface PreparedAudio {
@@ -33,9 +33,18 @@ async function openViaWebView(
   return decodeToSource(bytes, onProgress);
 }
 
+/** Llavero del sistema (Administrador de credenciales en Windows) vía comandos de Rust. */
+const tauriSecrets: SecretStore = {
+  secure: true,
+  get: (name) => invoke<string | null>("secret_get", { name }),
+  set: (name, value) => invoke("secret_set", { name, value }),
+  delete: (name) => invoke("secret_delete", { name }),
+};
+
 /** Implementación de Platform para escritorio: decodificación y lectura de trozos en Rust. */
 export const tauriPlatform: Platform = {
   localEngine: tauriLocalEngine,
+  secrets: tauriSecrets,
   // Sin restricciones CORS; el permiso de la app lo limita a api.cloudflare.com.
   httpFetch: tauriFetch as typeof fetch,
 

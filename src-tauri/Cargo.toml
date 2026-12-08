@@ -39,6 +39,15 @@ tauri-plugin-http = "2.10.0"
 # macOS no exija el SDK. Ver `src/vulkan_guard.rs` y `build.rs` para el caso "sin driver Vulkan".
 [target.'cfg(windows)'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["vulkan"] }
+# Llavero del sistema (ver `src/secrets.rs`) con el backend nativo de cada sistema.
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+# En Linux, Secret Service (D-Bus) con cifrado en Rust puro para no depender de OpenSSL.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
 # En desarrollo, las dependencias (whisper.cpp, symphonia, rubato) se compilan optimizadas:
 # sin esto, transcribir y decodificar es >10x más lento en `tauri dev`. Nuestro código

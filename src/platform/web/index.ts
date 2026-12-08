@@ -1,6 +1,6 @@
 import type { AudioSource } from "@/core";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
-import type { FileRef, Platform } from "../index";
+import type { FileRef, Platform, SecretStore } from "../index";
 import { decodeToSource } from "./decode";
 
 /** Por encima de este tamaño la decodificación en memoria del navegador es poco fiable. */
@@ -35,8 +35,36 @@ function pickFile(): Promise<File | null> {
   });
 }
 
+/** Sin llavero en el navegador: localStorage con las mismas claves de siempre (sin cifrar). */
+const webSecrets: SecretStore = {
+  secure: false,
+  async get(name) {
+    try {
+      return localStorage.getItem(`escriba.${name}`);
+    } catch {
+      return null;
+    }
+  },
+  async set(name, value) {
+    try {
+      localStorage.setItem(`escriba.${name}`, value);
+    } catch {
+      // Sin almacenamiento: solo en memoria.
+    }
+  },
+  async delete(name) {
+    try {
+      localStorage.removeItem(`escriba.${name}`);
+    } catch {
+      // Sin almacenamiento: nada que borrar.
+    }
+  },
+};
+
 /** Implementación de Platform para navegador: todo en memoria con Web Audio. */
 export const webPlatform: Platform = {
+  secrets: webSecrets,
+
   async pickAudioFile(): Promise<FileRef | null> {
     const file = await pickFile();
     return file ? { kind: "file", file, name: file.name } : null;

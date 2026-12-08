@@ -184,3 +184,13 @@ Política del router:
 - Modo **"En este equipo"** (por defecto): solo local; nunca envía audio fuera.
 - Modo **"Rápido en la nube"**: nube primero (Groq → Cloudflare → …); si se agotan todas las
   cuotas, el **modelo local termina el trabajo** en lugar de fallar.
+
+## 10. Fase 4 (aprobada 2026-12-08) → MVP
+
+| Paso | Contenido |
+| --- | --- |
+| 4a | **Claves seguras**: llavero del sistema (Administrador de credenciales de Windows) con el crate `keyring`, migración automática desde localStorage. En web siguen en el navegador, con nota honesta (cifrar sin secreto no protege nada). Sustituye a Stronghold, que Tauri dejará de mantener |
+| 4b | **Reanudación e historial**: estado del trabajo en JSON tras cada trozo; ofrecer continuar al abrir; lista de transcripciones recientes. JSON en vez de SQLite: suficiente para el MVP (SQLite, con el historial avanzado) |
+| 4c | **Asistente "Modo rápido"**: estimación según el equipo, guía paso a paso, detección de la clave en el portapapeles y validación inmediata sin gastar cuota. Revisar Puter si han cambiado sus términos |
+| 4d | **Pulido**: textos, estados vacíos, errores, accesibilidad, modo oscuro; revisión de código |
+| 4e | **Instalador de Windows** generado en GitHub Actions al publicar una versión (v0.1.0); decidir sobre la firma de código |
