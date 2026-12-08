@@ -1,0 +1,4 @@
+# Scripts de instalación de dependencias: solo se ejecutan los aprobados aquí.
+# core-js (dependencia indirecta de jsPDF) solo imprime un mensaje: no hace falta.
+allowBuilds:
+  core-js: false
