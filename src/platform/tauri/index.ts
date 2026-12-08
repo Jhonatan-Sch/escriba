@@ -12,6 +12,9 @@ interface PreparedAudio {
   durationSec: number;
 }
 
+/** Ventana del perfil de energía que calcula Rust (1600 muestras a 16 kHz). */
+const ENERGY_STEP_SEC = 0.1;
+
 /** Nombre del archivo a partir de una ruta (Windows o POSIX). */
 function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
@@ -70,6 +73,10 @@ export const tauriPlatform: Platform = {
       async readChunk(startSec, endSec) {
         const buf = await invoke<ArrayBuffer>("read_chunk", { id, startSec, endSec });
         return new Blob([buf], { type: "audio/wav" });
+      },
+      async energyProfile() {
+        const buf = await invoke<ArrayBuffer>("audio_energy", { id });
+        return { stepSec: ENERGY_STEP_SEC, rms: new Float32Array(buf) };
       },
       async release() {
         await invoke("release_audio", { id });

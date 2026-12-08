@@ -36,6 +36,23 @@ describe("mergeChunks", () => {
     expect(out[1].start).toBe(8);
   });
 
+  it("une trozos contiguos sin solape: la frontera es el punto de corte", () => {
+    const a = res([
+      { start: 0, end: 4, text: "uno" },
+      { start: 8, end: 10, text: "dos" }, // abs 8..10 -> trozo 0
+    ]);
+    const b = res([
+      { start: 0, end: 3, text: "tres" }, // abs 10..13 -> trozo 1
+      { start: 5, end: 7, text: "cuatro" },
+    ]);
+    const out = mergeChunks([
+      { plan: { index: 0, start: 0, end: 10 }, result: a },
+      { plan: { index: 1, start: 10, end: 20 }, result: b },
+    ]);
+    expect(out.map((x) => x.text)).toEqual(["uno", "dos", "tres", "cuatro"]);
+    expect(out.map((x) => x.start)).toEqual([0, 8, 10, 15]);
+  });
+
   it("recorta espacios, descarta vacíos y ordena", () => {
     const out = mergeChunks([
       {

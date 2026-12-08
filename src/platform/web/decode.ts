@@ -1,7 +1,25 @@
-import type { AudioSource } from "@/core";
+import type { AudioSource, EnergyProfile } from "@/core";
 import { encodeWav16 } from "./wav";
 
 const TARGET_RATE = 16000;
+const ENERGY_WINDOW = 1600; // 0,1 s
+
+/** RMS (0..1) por ventanas de 0,1 s; la última ventana puede ser parcial. */
+export function computeEnergyProfile(samples: Int16Array): EnergyProfile {
+  const n = Math.ceil(samples.length / ENERGY_WINDOW);
+  const rms = new Float32Array(n);
+  for (let w = 0; w < n; w++) {
+    const from = w * ENERGY_WINDOW;
+    const to = Math.min(samples.length, from + ENERGY_WINDOW);
+    let sum = 0;
+    for (let i = from; i < to; i++) {
+      const v = samples[i] / 32768;
+      sum += v * v;
+    }
+    rms[w] = Math.sqrt(sum / (to - from));
+  }
+  return { stepSec: ENERGY_WINDOW / TARGET_RATE, rms };
+}
 
 /** Decodifica el audio y lo deja en mono 16 kHz como Int16Array. */
 async function decodeToMono16k(data: ArrayBuffer): Promise<Int16Array> {
@@ -49,6 +67,10 @@ export async function decodeToSource(
       const to = Math.min(samples.length, Math.max(from, Math.round(endSec * TARGET_RATE)));
       const wav = encodeWav16(samples.subarray(from, to), TARGET_RATE);
       return new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" });
+    },
+    async energyProfile() {
+      if (!samples) throw new Error("El audio ya fue liberado.");
+      return computeEnergyProfile(samples);
     },
     async release() {
       samples = null;

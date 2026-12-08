@@ -86,6 +86,57 @@ pub fn read_wav_range(pcm_path: &Path, start_sec: f64, end_sec: f64) -> Result<V
     Ok(out)
 }
 
+// ---------------------------------------------------------------- Perfil de energía
+
+/// Muestras por ventana del perfil de energía (0,1 s a 16 kHz).
+pub const RMS_WINDOW: usize = 1600;
+
+/// Acumula el RMS por ventanas de `RMS_WINDOW` muestras mientras se escriben, sin releer el archivo.
+#[derive(Default)]
+struct RmsAccumulator {
+    sum_sq: f64,
+    count: usize,
+    out: Vec<f32>,
+}
+
+impl RmsAccumulator {
+    fn push(&mut self, samples: &[i16]) {
+        for &s in samples {
+            let v = s as f64 / 32768.0;
+            self.sum_sq += v * v;
+            self.count += 1;
+            if self.count == RMS_WINDOW {
+                self.flush();
+            }
+        }
+    }
+
+    fn flush(&mut self) {
+        if self.count > 0 {
+            self.out
+                .push((self.sum_sq / self.count as f64).sqrt() as f32);
+        }
+        self.sum_sq = 0.0;
+        self.count = 0;
+    }
+
+    /// Cierra la última ventana (parcial) y devuelve el perfil.
+    fn finish(mut self) -> Vec<f32> {
+        self.flush();
+        self.out
+    }
+}
+
+/// Ruta del perfil de energía asociado a un PCM.
+fn rms_path_for(pcm: &Path) -> PathBuf {
+    pcm.with_extension("rms")
+}
+
+/// Serializa el perfil como f32 little-endian.
+fn rms_to_bytes(rms: &[f32]) -> Vec<u8> {
+    rms.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
 // ---------------------------------------------------------------- Remuestreo
 
 /// Remuestreador mono en streaming a 16 kHz, con recorte del retardo inicial y de la cola.
@@ -227,7 +278,8 @@ fn to_i16(x: f32) -> i16 {
 
 // ---------------------------------------------------------------- Decodificación
 
-/// Decodifica `src` a PCM i16 mono 16 kHz en `dst`. Devuelve el número de muestras escritas.
+/// Decodifica `src` a PCM i16 mono 16 kHz en `dst` y escribe el perfil RMS junto a él (`.rms`).
+/// Devuelve el número de muestras escritas.
 pub fn decode_to_pcm(
     src: &Path,
     dst: &Path,
@@ -283,11 +335,18 @@ pub fn decode_to_pcm(
     let mut skipped = 0u32;
     let mut last_report = Instant::now() - Duration::from_secs(1);
 
+    let mut rms = RmsAccumulator::default();
+    let mut ints: Vec<i16> = Vec::new();
+
     let mut sink = |chunk: &[f32]| -> Result<(), String> {
         bytes.clear();
+        ints.clear();
         for &s in chunk {
-            bytes.extend_from_slice(&to_i16(s).to_le_bytes());
+            let v = to_i16(s);
+            ints.push(v);
+            bytes.extend_from_slice(&v.to_le_bytes());
         }
+        rms.push(&ints);
         writer
             .write_all(&bytes)
             .map_err(|e| format!("Error al escribir el audio temporal: {e}"))?;
@@ -365,6 +424,8 @@ pub fn decode_to_pcm(
     if written == 0 {
         return Err("No se pudo decodificar ningún audio del archivo.".into());
     }
+    fs::write(rms_path_for(dst), rms_to_bytes(&rms.finish()))
+        .map_err(|e| format!("Error al escribir el perfil de energía: {e}"))?;
     on_progress(1.0);
     Ok(written)
 }
@@ -423,6 +484,7 @@ pub async fn prepare_audio(
         }),
         Err(e) => {
             let _ = fs::remove_file(&dst);
+            let _ = fs::remove_file(rms_path_for(&dst));
             Err(e)
         }
     }
@@ -446,11 +508,24 @@ pub async fn read_chunk(
 #[tauri::command]
 pub fn release_audio(app: AppHandle, id: String) -> Result<(), String> {
     let path = pcm_path(&app, &id)?;
+    let _ = fs::remove_file(rms_path_for(&path));
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("No se pudo borrar el audio temporal: {e}")),
     }
+}
+
+/// Perfil de energía (RMS por ventanas de 0,1 s) como f32 little-endian.
+#[tauri::command]
+pub async fn audio_energy(app: AppHandle, id: String) -> Result<Response, String> {
+    let path = rms_path_for(&pcm_path(&app, &id)?);
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        fs::read(&path).map_err(|e| format!("No se pudo leer el perfil de energía: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(Response::new(bytes))
 }
 
 /// Guarda un archivo de texto (la ruta viene del diálogo "Guardar como").
@@ -511,6 +586,48 @@ mod tests {
         assert_eq!(byte_range(50.0, 60.0, 320_000).1, 0);
         assert_eq!(byte_range(5.0, 2.0, 320_000).1, 0);
         assert_eq!(byte_range(f64::NAN, 1.0, 320_000), (0, 32_000));
+    }
+
+    #[test]
+    fn rms_silencio_es_cero() {
+        let mut a = RmsAccumulator::default();
+        a.push(&vec![0i16; RMS_WINDOW * 3]);
+        assert_eq!(a.finish(), vec![0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn rms_seno_es_amplitud_sobre_raiz_de_dos() {
+        let amp = 16384.0_f64; // 0,5 de escala completa
+        let n = RMS_WINDOW * 2 + 800; // dos ventanas completas y una parcial
+        // 1000 Hz a 16 kHz: ciclos enteros por ventana.
+        let samples: Vec<i16> = (0..n)
+            .map(|i| {
+                (amp * (2.0 * std::f64::consts::PI * 1000.0 * i as f64 / 16_000.0).sin()) as i16
+            })
+            .collect();
+        let mut a = RmsAccumulator::default();
+        a.push(&samples);
+        let r = a.finish();
+        assert_eq!(r.len(), 3);
+        let esperado = (amp / 32768.0 / std::f64::consts::SQRT_2) as f32;
+        for v in &r {
+            assert!((v - esperado).abs() < 1e-3, "{v} vs {esperado}");
+        }
+    }
+
+    #[test]
+    fn decodifica_y_escribe_perfil_rms() {
+        let dir = std::env::temp_dir().join(format!("escriba-rms-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("in.wav");
+        let dst = dir.join("out.pcm");
+        write_test_wav(&src, 16_000, 2.0);
+        decode_to_pcm(&src, &dst, |_| {}).unwrap();
+        let bytes = fs::read(rms_path_for(&dst)).unwrap();
+        assert_eq!(bytes.len(), 20 * 4);
+        let primero = f32::from_le_bytes(bytes[0..4].try_into().unwrap());
+        assert!(primero > 0.1, "{primero}");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

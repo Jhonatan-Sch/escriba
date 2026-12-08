@@ -1,4 +1,4 @@
-import { planChunks } from "./chunker";
+import { planChunks, planChunksAtSilences } from "./chunker";
 import { AuthError, FatalProviderError, RateLimitError, TransientError } from "./errors";
 import { mergeChunks } from "./merger";
 import type { ChunkPlan } from "./chunker";
@@ -45,13 +45,30 @@ const MAX_RATE_LIMIT_WAIT_SEC = 60;
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Planifica los trozos: en silencios (sin solape) si la fuente ofrece perfil de energía;
+ * si no lo ofrece o falla, a intervalos fijos con solape.
+ */
+async function planFor(
+  source: AudioSource,
+  chunkSec?: number,
+  overlapSec?: number,
+): Promise<ChunkPlan[]> {
+  if (source.energyProfile) {
+    try {
+      const profile = await source.energyProfile();
+      return planChunksAtSilences(source.durationSec, profile, { chunkSec });
+    } catch {
+      // Sin perfil utilizable: se usa el plan de intervalos fijos.
+    }
+  }
+  return planChunks(source.durationSec, { chunkSec, overlapSec });
+}
+
 /** Transcribe una fuente de audio por trozos, con reintentos, y une el resultado. */
 export async function runJob(opts: JobOptions): Promise<JobResult> {
   const { source, provider, language, onProgress, signal, sleep = defaultSleep } = opts;
-  const plans = planChunks(source.durationSec, {
-    chunkSec: opts.chunkSec,
-    overlapSec: opts.overlapSec,
-  });
+  const plans = await planFor(source, opts.chunkSec, opts.overlapSec);
   const total = plans.length;
   const checkAbort = () => {
     if (signal?.aborted) throw new JobAbortedError();

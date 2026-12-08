@@ -37,6 +37,39 @@ const okRes = (text: string): TranscriptionResult => ({
   provider: "fake",
 });
 
+describe("runJob con perfil de energía", () => {
+  const profileSource = (durationSec: number, rms: Float32Array): AudioSource => ({
+    ...source(durationSec),
+    energyProfile: async () => ({ stepSec: 0.1, rms }),
+  });
+
+  it("corta en silencios, sin solape", async () => {
+    // 100 s con silencio en [51, 52]; trozos de 60 s con búsqueda de 60 s -> corte en 51.5.
+    const rms = new Float32Array(1000).fill(0.2);
+    for (let i = 510; i < 520; i++) rms[i] = 0;
+    const r = await runJob({
+      source: profileSource(100, rms),
+      provider: fakeProvider(),
+      chunkSec: 60,
+      sleep: async () => {},
+    });
+    expect(r.chunks).toHaveLength(2);
+    expect(r.chunks[0].end).toBeCloseTo(51.5, 6);
+    expect(r.chunks[1].start).toBe(r.chunks[0].end);
+  });
+
+  it("si el perfil falla, usa intervalos fijos con solape", async () => {
+    const src: AudioSource = {
+      ...source(1500),
+      energyProfile: async () => {
+        throw new Error("sin perfil");
+      },
+    };
+    const r = await runJob({ source: src, provider: fakeProvider(), sleep: async () => {} });
+    expect(r.chunks.map((c) => c.start)).toEqual([0, 597, 1194]);
+  });
+});
+
 describe("runJob", () => {
   it("caso feliz con 3 trozos", async () => {
     const events: JobProgress[] = [];

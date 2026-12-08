@@ -36,6 +36,18 @@ export interface AudioSource {
   readChunk(startSec: number, endSec: number): Promise<Blob>;
   /** Libera recursos (archivos temporales, memoria). */
   release(): Promise<void>;
+  /**
+   * Perfil de energía (RMS) del audio, para cortar los trozos en silencios.
+   * Opcional: sin él, el núcleo corta a intervalos fijos con solape.
+   */
+  energyProfile?(): Promise<EnergyProfile>;
+}
+
+/** Energía RMS del audio en ventanas consecutivas de `stepSec` segundos. */
+export interface EnergyProfile {
+  stepSec: number;
+  /** rms[i] = energía de la ventana [i*stepSec, (i+1)*stepSec), en escala 0..1. */
+  rms: Float32Array;
 }
 
 /** Proveedor de transcripción (nube o local). */

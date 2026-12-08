@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { planChunks } from "./chunker";
+import { planChunks, planChunksAtSilences } from "./chunker";
+import type { EnergyProfile } from "./types";
 
 describe("planChunks", () => {
   it("duración 0 -> vacío", () => {
@@ -33,5 +34,100 @@ describe("planChunks", () => {
     expect(() => planChunks(NaN)).toThrow(RangeError);
     expect(() => planChunks(10, { chunkSec: 6, overlapSec: 3 })).toThrow(RangeError);
     expect(() => planChunks(10, { chunkSec: 60, overlapSec: -1 })).toThrow(RangeError);
+  });
+});
+
+describe("planChunksAtSilences", () => {
+  const STEP = 0.1;
+  /** Perfil con ruido de fondo 0.2 y huecos (silencios) en los tramos indicados [desde, hasta). */
+  function profile(durationSec: number, gaps: [number, number][], floor = 0.2): EnergyProfile {
+    const rms = new Float32Array(Math.ceil(durationSec / STEP));
+    for (let i = 0; i < rms.length; i++) {
+      const t = i * STEP;
+      rms[i] = gaps.some(([a, b]) => t >= a && t < b) ? 0.001 : floor;
+    }
+    return { stepSec: STEP, rms };
+  }
+
+  it("duración 0 -> vacío; audio corto -> un trozo", () => {
+    expect(planChunksAtSilences(0, profile(0, []))).toEqual([]);
+    expect(planChunksAtSilences(100, profile(100, []), { chunkSec: 600 })).toEqual([
+      { index: 0, start: 0, end: 100 },
+    ]);
+  });
+
+  it("corta en el centro del silencio dentro de la ventana", () => {
+    // Ventana del primer corte: [40, 60]; silencio claro en [51, 52] (centro 51.5).
+    const p = planChunksAtSilences(100, profile(100, [[51, 52]]), {
+      chunkSec: 60,
+      searchSec: 20,
+    });
+    expect(p).toHaveLength(2);
+    expect(p[0].end).toBeCloseTo(51.5, 6);
+    expect(p[1].start).toBe(p[0].end);
+    expect(p[1].end).toBe(100);
+  });
+
+  it("ignora silencios fuera de la ventana", () => {
+    const p = planChunksAtSilences(
+      100,
+      profile(100, [
+        [10, 11],
+        [70, 71],
+      ]),
+      {
+        chunkSec: 60,
+        searchSec: 20,
+      },
+    );
+    expect(p[0].end).toBeGreaterThanOrEqual(40);
+    expect(p[0].end).toBeLessThanOrEqual(60);
+  });
+
+  it("con varios silencios iguales corta en el centro de uno, no entre ellos", () => {
+    const p = planChunksAtSilences(
+      100,
+      profile(100, [
+        [43, 44],
+        [55, 56],
+      ]),
+      {
+        chunkSec: 60,
+        searchSec: 20,
+      },
+    );
+    expect(p[0].end).toBeCloseTo(55.5, 6);
+  });
+
+  it("sin silencio claro corta en el mínimo, dentro de la ventana", () => {
+    const rms = new Float32Array(1000).fill(0.3);
+    rms[500] = 0.1; // mínimo local en t = 50 s
+    const p = planChunksAtSilences(100, { stepSec: STEP, rms }, { chunkSec: 60, searchSec: 20 });
+    expect(p[0].end).toBeGreaterThanOrEqual(40);
+    expect(p[0].end).toBeLessThanOrEqual(60);
+    expect(Math.abs(p[0].end - 50)).toBeLessThan(0.3);
+  });
+
+  it("trozos contiguos, sin solape y cubren [0, duración]", () => {
+    const dur = 1000;
+    const gaps: [number, number][] = [];
+    for (let t = 7; t < dur; t += 23) gaps.push([t, t + 0.6]);
+    const p = planChunksAtSilences(dur, profile(dur, gaps), { chunkSec: 120, searchSec: 30 });
+    expect(p[0].start).toBe(0);
+    expect(p[p.length - 1].end).toBe(dur);
+    p.forEach((c, i) => {
+      expect(c.index).toBe(i);
+      expect(c.end - c.start).toBeLessThanOrEqual(120 + 1e-9);
+      if (i < p.length - 1) {
+        expect(c.end - c.start).toBeGreaterThanOrEqual(90 - 1e-9);
+        expect(p[i + 1].start).toBe(c.end);
+      }
+    });
+  });
+
+  it("valida parámetros", () => {
+    const pr = profile(10, []);
+    expect(() => planChunksAtSilences(-1, pr)).toThrow(RangeError);
+    expect(() => planChunksAtSilences(10, pr, { chunkSec: 30, searchSec: 30 })).toThrow(RangeError);
   });
 });

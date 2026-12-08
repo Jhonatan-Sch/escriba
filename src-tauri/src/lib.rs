@@ -20,6 +20,7 @@ pub fn run() {
             audio::prepare_audio,
             audio::read_chunk,
             audio::release_audio,
+            audio::audio_energy,
             audio::write_text_file,
             audio::read_file_bytes,
             models::list_models,
