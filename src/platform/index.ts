@@ -45,6 +45,33 @@ export interface Platform {
   httpFetch?: typeof fetch;
   /** Almacén de secretos (claves de los servicios en la nube). */
   secrets: SecretStore;
+  /** Almacén de trabajos en curso e historial (archivos JSON en escritorio, IndexedDB en web). */
+  storage: JobStorage;
+  /**
+   * Tamaño y fecha de modificación del archivo, para reconocerlo al reanudar. `null` si no se
+   * puede obtener (en escritorio: la ruta ya no existe).
+   */
+  fingerprintOf(file: FileRef): Promise<Fingerprint | null>;
+}
+
+/** Huella de un archivo: basta tamaño y fecha de modificación (ms desde 1970). */
+export interface Fingerprint {
+  size: number;
+  lastModified: number;
+}
+
+/** Tipo de dato guardado: trabajo a medias o transcripción del historial. */
+export type StorageKind = "job" | "history";
+
+/**
+ * Almacén de documentos JSON por tipo e id (el id es un uuid; nunca una ruta). `read` lanza
+ * si el contenido está dañado y devuelve `null` si no existe.
+ */
+export interface JobStorage {
+  list(kind: StorageKind): Promise<string[]>;
+  read(kind: StorageKind, id: string): Promise<unknown | null>;
+  write(kind: StorageKind, id: string, data: unknown): Promise<void>;
+  delete(kind: StorageKind, id: string): Promise<void>;
 }
 
 /**

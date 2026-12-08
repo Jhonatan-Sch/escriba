@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
 import { FileStep } from "@/components/FileStep";
 import { MessageCard } from "@/components/MessageCard";
+import { RecentList } from "@/components/RecentList";
+import { ResumeCard } from "@/components/ResumeCard";
 import { ProgressCard } from "@/components/ProgressCard";
 import { ResultView } from "@/components/ResultView";
 import { SettingsSheet } from "@/components/SettingsSheet";
@@ -22,6 +24,8 @@ function App() {
   const local = useLocalModels(platform, settings.chosenModel);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusCloud, setFocusCloud] = useState(false);
+  // Pidiendo confirmación para empezar de cero con una transcripción a medias guardada.
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   const { mode } = settings;
   const hasCode = enabledCloud(settings, platform?.httpFetch !== undefined).any;
@@ -56,7 +60,7 @@ function App() {
         fraction={fraction}
         remainingSec={t.remainingSec}
         notice={t.notice}
-        onCancel={t.cancel}
+        onPause={t.pause}
       />
     );
   } else if (t.output) {
@@ -77,14 +81,18 @@ function App() {
         kind="error"
         message={t.error}
         actionLabel="Volver a intentar"
-        onAction={t.file ? t.start : t.dismissMessage}
+        onAction={t.file ? t.retry : t.dismissMessage}
       />
     );
   } else if (t.cancelled) {
     content = (
       <MessageCard
         kind="info"
-        message="Transcripción cancelada."
+        message={
+          t.pending
+            ? "Transcripción en pausa. Lo que llevas hecho está guardado: puedes continuar cuando quieras."
+            : "Transcripción cancelada."
+        }
         actionLabel="Volver"
         onAction={t.dismissMessage}
       />
@@ -106,18 +114,38 @@ function App() {
     );
   } else {
     content = (
-      <FileStep
-        fileName={t.file?.name ?? null}
-        hovering={hovering}
-        mode={mode}
-        language={settings.language}
-        needsAccessCode={needsAccessCode}
-        hasLocalEngine={hasLocalEngine}
-        onPick={t.pickFile}
-        onStart={t.start}
-        onLanguageChange={settings.setLanguage}
-        onOpenCloudSettings={() => openSettings(true)}
-      />
+      <div className="space-y-8">
+        {t.pending && (
+          <ResumeCard
+            job={t.pending}
+            needsFile={t.resumeNeedsFile}
+            message={t.resumeMessage}
+            canContinue={canStart}
+            onContinue={t.resumePending}
+            onPickFile={t.pickForResume}
+            onDiscard={t.discardPending}
+          />
+        )}
+        <FileStep
+          fileName={t.file?.name ?? null}
+          hovering={hovering}
+          mode={mode}
+          language={settings.language}
+          needsAccessCode={needsAccessCode}
+          hasLocalEngine={hasLocalEngine}
+          confirmingDiscard={confirmingDiscard && t.pending !== null}
+          onConfirmStart={() => {
+            setConfirmingDiscard(false);
+            t.start();
+          }}
+          onCancelConfirm={() => setConfirmingDiscard(false)}
+          onPick={t.pickFile}
+          onStart={() => (t.pending ? setConfirmingDiscard(true) : t.start())}
+          onLanguageChange={settings.setLanguage}
+          onOpenCloudSettings={() => openSettings(true)}
+        />
+        <RecentList entries={t.history} onOpen={t.openHistory} onDelete={t.removeHistory} />
+      </div>
     );
   }
 
@@ -146,6 +174,8 @@ function App() {
         hasHttpFetch={platform?.httpFetch !== undefined}
         busy={t.busy}
         focusCloud={focusCloud}
+        historyCount={t.history.length}
+        onClearHistory={t.clearAllHistory}
       />
     </main>
   );

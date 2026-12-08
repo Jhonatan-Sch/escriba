@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { JobAbortedError, runJob } from "./job";
 import type { JobProgress } from "./job";
 import { FatalProviderError, RateLimitError, TransientError } from "./errors";
+import type { ChunkPlan } from "./chunker";
 import type { AudioSource, Provider, TranscribeOptions, TranscriptionResult } from "./types";
 
 const source = (durationSec: number, size = 10): AudioSource => ({
@@ -177,5 +178,72 @@ describe("runJob", () => {
     expect(r.withoutTimestamps).toBe(true);
     const normal = await runJob({ source: source(1500), provider: fakeProvider() });
     expect(normal.withoutTimestamps).toBe(false);
+  });
+});
+
+describe("runJob: reanudar", () => {
+  // 2000 s con trozos de 600 s y solape de 3 s: 4 trozos.
+  const DURATION = 2000;
+
+  it("interrumpir tras el trozo 2 y reanudar da el mismo resultado que de una vez", async () => {
+    const whole = await runJob({ source: source(DURATION), provider: fakeProvider() });
+    expect(whole.chunks.length).toBeGreaterThanOrEqual(4);
+
+    // Primera parte: se aborta justo después de terminar el trozo 2.
+    const ctl = new AbortController();
+    const saved: Record<number, TranscriptionResult> = {};
+    let savedPlans: ChunkPlan[] = [];
+    const first = fakeProvider();
+    await expect(
+      runJob({
+        source: source(DURATION),
+        provider: first,
+        signal: ctl.signal,
+        onChunkDone: (i, r, plans) => {
+          saved[i] = r;
+          savedPlans = plans;
+          if (i === 2) ctl.abort();
+        },
+      }),
+    ).rejects.toBeInstanceOf(JobAbortedError);
+    expect(Object.keys(saved)).toEqual(["0", "1", "2"]);
+
+    // Segunda parte: solo se piden los trozos que faltan. El contador continúa donde iba.
+    const rest = fakeProvider((n) => ({ ...okRes(`c${n + 3}`), language: "es" }));
+    const src = source(DURATION);
+    const events: JobProgress[] = [];
+    const resumed = await runJob({
+      source: src,
+      provider: rest,
+      plans: savedPlans,
+      completed: saved,
+      onProgress: (e) => events.push(e),
+    });
+    expect(rest.calls).toBe(whole.chunks.length - 3);
+    expect(src.readChunk).toHaveBeenCalledTimes(whole.chunks.length - 3);
+    expect(events[0].completedChunks).toBe(3);
+    expect(resumed).toEqual(whole);
+  });
+
+  it("con todos los trozos completados no llama al proveedor", async () => {
+    const saved: Record<number, TranscriptionResult> = {};
+    let plans: ChunkPlan[] = [];
+    const whole = await runJob({
+      source: source(DURATION),
+      provider: fakeProvider(),
+      onChunkDone: (i, r, p) => {
+        saved[i] = r;
+        plans = p;
+      },
+    });
+    const none = fakeProvider();
+    const again = await runJob({
+      source: source(DURATION),
+      provider: none,
+      plans,
+      completed: saved,
+    });
+    expect(none.calls).toBe(0);
+    expect(again).toEqual(whole);
   });
 });

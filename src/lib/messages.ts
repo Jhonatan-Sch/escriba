@@ -146,7 +146,10 @@ export function stageLabel(phase: "preparing" | "transcribing", jp: JobProgress 
     return `Esperando a que el servicio en la nube esté disponible (${jp.waitSec ?? 0} s)…`;
   }
   if (jp?.status === "retrying") return "Reintentando…";
-  return `Transcribiendo… ${Math.round(overallFraction(jp) * 100)} %`;
+  const pct = `Transcribiendo… ${Math.round(overallFraction(jp) * 100)} %`;
+  // Con varias partes se indica cuál va: ayuda a saber qué se conserva al pausar.
+  if (jp && jp.totalChunks > 1) return `${pct} · parte ${jp.currentChunk + 1} de ${jp.totalChunks}`;
+  return pct;
 }
 
 /**

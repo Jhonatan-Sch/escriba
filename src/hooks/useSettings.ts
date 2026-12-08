@@ -18,6 +18,7 @@ const MODE_STORAGE = "escriba.mode";
 const LANGUAGE_STORAGE = "escriba.language";
 const CF_ACCOUNT_STORAGE = "escriba.cloudflareAccountId";
 const GEMINI_CONSENT_STORAGE = "escriba.geminiConsent";
+const SAVE_HISTORY_STORAGE = "escriba.saveHistory";
 
 function read(key: string): string | null {
   try {
@@ -133,6 +134,8 @@ export function useSettings(hasLocalEngine: boolean, secretStore: SecretStore | 
   const secrets = useSecrets(secretStore);
   const [cloudflareAccountId, setCloudflareAccountId] = usePersisted(CF_ACCOUNT_STORAGE, "");
   const [geminiConsentRaw, setGeminiConsentRaw] = usePersisted(GEMINI_CONSENT_STORAGE, "");
+  // Historial activado por defecto; solo "0" lo apaga.
+  const [saveHistoryRaw, setSaveHistoryRaw] = usePersisted(SAVE_HISTORY_STORAGE, "1");
   // Modelo elegido a mano; "" = nunca eligió (se usa el recomendado).
   const [chosenModel, setChosenModel] = usePersisted(MODEL_STORAGE, "");
 
@@ -161,6 +164,8 @@ export function useSettings(hasLocalEngine: boolean, secretStore: SecretStore | 
     secretsFellBack: secrets.fellBack,
     geminiConsent: geminiConsentRaw === "1",
     setGeminiConsent: (v: boolean) => setGeminiConsentRaw(v ? "1" : ""),
+    saveHistory: saveHistoryRaw !== "0",
+    setSaveHistory: (v: boolean) => setSaveHistoryRaw(v ? "1" : "0"),
     chosenModel: chosenModel || null,
     setChosenModel,
   };

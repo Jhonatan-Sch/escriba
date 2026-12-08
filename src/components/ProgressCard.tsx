@@ -10,11 +10,11 @@ interface Props {
   remainingSec: number | null;
   /** Aviso amable (p. ej. cambio de método), si lo hay. */
   notice?: string | null;
-  onCancel: () => void;
+  onPause: () => void;
 }
 
-/** Transcribiendo: etapa, barra de progreso, tiempo restante y cancelar. */
-export function ProgressCard({ fileName, stage, fraction, remainingSec, notice, onCancel }: Props) {
+/** Transcribiendo: etapa, barra de progreso, tiempo restante y pausar. */
+export function ProgressCard({ fileName, stage, fraction, remainingSec, notice, onPause }: Props) {
   return (
     <section className="bg-card space-y-5 rounded-2xl border p-8 text-center shadow-sm">
       <p className="font-medium break-all">{fileName}</p>
@@ -32,9 +32,14 @@ export function ProgressCard({ fileName, stage, fraction, remainingSec, notice, 
           </p>
         )}
       </div>
-      <Button variant="outline" onClick={onCancel}>
-        Cancelar
-      </Button>
+      <div className="space-y-2">
+        <Button variant="outline" onClick={onPause}>
+          Pausar
+        </Button>
+        <p className="text-muted-foreground text-xs">
+          Tu avance se guarda: podrás continuar más tarde.
+        </p>
+      </div>
     </section>
   );
 }

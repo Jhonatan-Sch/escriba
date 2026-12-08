@@ -4,6 +4,7 @@ import { AccessCodeField } from "@/components/AccessCodeField";
 import { ModelList } from "@/components/ModelList";
 import { MoreCloudServices } from "@/components/MoreCloudServices";
 import { SecretsNote } from "@/components/SecretsNote";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -27,6 +28,9 @@ interface Props {
   busy: boolean;
   /** Enfocar el código de acceso al abrir (llegada desde "modo rápido"). */
   focusCloud: boolean;
+  /** Transcripciones guardadas en el historial. */
+  historyCount: number;
+  onClearHistory: () => void;
 }
 
 function ModeOption({
@@ -72,8 +76,11 @@ export function SettingsSheet({
   hasHttpFetch,
   busy,
   focusCloud,
+  historyCount,
+  onClearHistory,
 }: Props) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   // Modo nube sin modelo local descargado: no hay último recurso si se agotan los servicios.
   const showBackupHint =
     hasLocalEngine && settings.mode === "cloud" && local.loaded && !local.activeReady;
@@ -150,6 +157,52 @@ export function SettingsSheet({
                   </button>
                 </p>
               </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="font-medium">Historial</h3>
+            <label className="flex items-center gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={settings.saveHistory}
+                onChange={(e) => settings.setSaveHistory(e.target.checked)}
+              />
+              Guardar historial de transcripciones
+            </label>
+            <p className="text-muted-foreground text-sm">
+              El historial se guarda solo en este equipo.
+            </p>
+            {confirmingClear ? (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  Se borrarán las {historyCount} transcripciones guardadas. ¿Seguro?
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      setConfirmingClear(false);
+                      onClearHistory();
+                    }}
+                  >
+                    Sí, borrar todo
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setConfirmingClear(false)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={historyCount === 0 || busy}
+                onClick={() => setConfirmingClear(true)}
+              >
+                Borrar historial
+              </Button>
             )}
           </section>
 

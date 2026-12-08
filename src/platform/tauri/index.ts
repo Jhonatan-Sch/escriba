@@ -5,7 +5,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
-import type { FileRef, Platform, SecretStore } from "../index";
+import type { FileRef, Fingerprint, JobStorage, Platform, SecretStore } from "../index";
 import { tauriLocalEngine } from "./localEngine";
 
 interface PreparedAudio {
@@ -41,10 +41,27 @@ const tauriSecrets: SecretStore = {
   delete: (name) => invoke("secret_delete", { name }),
 };
 
+/** Archivos JSON en la carpeta de datos de la app (escritura atómica en Rust). */
+const tauriStorage: JobStorage = {
+  list: (kind) => invoke<string[]>("storage_list", { kind }),
+  async read(kind, id) {
+    const text = await invoke<string | null>("storage_read", { kind, id });
+    return text === null ? null : JSON.parse(text);
+  },
+  write: (kind, id, data) => invoke("storage_write", { kind, id, data: JSON.stringify(data) }),
+  delete: (kind, id) => invoke("storage_delete", { kind, id }),
+};
+
 /** Implementación de Platform para escritorio: decodificación y lectura de trozos en Rust. */
 export const tauriPlatform: Platform = {
   localEngine: tauriLocalEngine,
   secrets: tauriSecrets,
+  storage: tauriStorage,
+
+  async fingerprintOf(file): Promise<Fingerprint | null> {
+    if (file.kind === "file") return { size: file.file.size, lastModified: file.file.lastModified };
+    return invoke<Fingerprint | null>("file_fingerprint", { path: file.path });
+  },
   // Sin restricciones CORS; el permiso de la app lo limita a api.cloudflare.com.
   httpFetch: tauriFetch as typeof fetch,
 

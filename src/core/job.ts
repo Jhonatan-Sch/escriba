@@ -30,6 +30,15 @@ export interface JobOptions {
   overlapSec?: number;
   onProgress?: (p: JobProgress) => void;
   signal?: AbortSignal;
+  /** Plan de trozos ya calculado (al reanudar): evita replanificar y que cambien los cortes. */
+  plans?: ChunkPlan[];
+  /** Resultados de los trozos ya terminados, por índice (al reanudar). No se vuelven a pedir. */
+  completed?: Record<number, TranscriptionResult>;
+  /**
+   * Se llama tras terminar CADA trozo, para que la capa de arriba guarde el avance.
+   * Recibe el plan completo para poder persistirlo junto con los resultados.
+   */
+  onChunkDone?: (index: number, result: TranscriptionResult, plans: ChunkPlan[]) => void;
   /** Espera inyectable (ms); por defecto setTimeout. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -70,7 +79,7 @@ async function planFor(
 /** Transcribe una fuente de audio por trozos, con reintentos, y une el resultado. */
 export async function runJob(opts: JobOptions): Promise<JobResult> {
   const { source, provider, language, onProgress, signal, sleep = defaultSleep } = opts;
-  const plans = await planFor(source, opts.chunkSec, opts.overlapSec);
+  const plans = opts.plans ?? (await planFor(source, opts.chunkSec, opts.overlapSec));
   const total = plans.length;
   const checkAbort = () => {
     if (signal?.aborted) throw new JobAbortedError();
@@ -81,14 +90,20 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
     checkAbort();
   };
 
-  const done: { plan: ChunkPlan; result: TranscriptionResult }[] = [];
-  let detected: string | undefined;
+  // Trozos terminados por índice (los reanudados y los nuevos). El merge usa siempre todos,
+  // en orden de plan, así que el resultado no depende de si hubo interrupciones.
+  const doneByIndex = new Map<number, { plan: ChunkPlan; result: TranscriptionResult }>();
+  for (const plan of plans) {
+    const prev = opts.completed?.[plan.index];
+    if (prev) doneByIndex.set(plan.index, { plan, result: prev });
+  }
 
   for (const plan of plans) {
     checkAbort();
+    if (doneByIndex.has(plan.index)) continue;
     const progress = (status: JobProgress["status"], waitSec?: number, chunkFraction?: number) =>
       onProgress?.({
-        completedChunks: done.length,
+        completedChunks: doneByIndex.size,
         totalChunks: total,
         currentChunk: plan.index,
         status,
@@ -115,8 +130,8 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
           signal,
           onProgress: (f) => progress("transcribing", undefined, Math.min(1, Math.max(0, f))),
         });
-        done.push({ plan, result });
-        detected ??= result.language;
+        doneByIndex.set(plan.index, { plan, result });
+        opts.onChunkDone?.(plan.index, result, plans);
         break;
       } catch (e) {
         if (e instanceof AuthError || e instanceof FatalProviderError) throw e;
@@ -140,6 +155,8 @@ export async function runJob(opts: JobOptions): Promise<JobResult> {
     }
   }
 
+  const done = plans.flatMap((p) => doneByIndex.get(p.index) ?? []);
+  const detected = done.find(({ result }) => result.language)?.result.language;
   return {
     segments: mergeChunks(done),
     chunks: done.map(({ plan, result }) => ({

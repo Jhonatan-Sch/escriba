@@ -1,7 +1,8 @@
 import type { AudioSource } from "@/core";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
-import type { FileRef, Platform, SecretStore } from "../index";
+import type { FileRef, Fingerprint, Platform, SecretStore } from "../index";
 import { decodeToSource } from "./decode";
+import { idbStorage } from "./storage";
 
 /** Por encima de este tamaño la decodificación en memoria del navegador es poco fiable. */
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -64,6 +65,13 @@ const webSecrets: SecretStore = {
 /** Implementación de Platform para navegador: todo en memoria con Web Audio. */
 export const webPlatform: Platform = {
   secrets: webSecrets,
+  storage: idbStorage,
+
+  async fingerprintOf(file): Promise<Fingerprint | null> {
+    // En el navegador siempre hay un File; una ruta no tiene sentido aquí.
+    if (file.kind !== "file") return null;
+    return { size: file.file.size, lastModified: file.file.lastModified };
+  },
 
   async pickAudioFile(): Promise<FileRef | null> {
     const file = await pickFile();

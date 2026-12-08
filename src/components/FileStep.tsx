@@ -21,6 +21,10 @@ interface Props {
   needsAccessCode: boolean;
   /** Si hay motor en el equipo, se sugiere también como alternativa. */
   hasLocalEngine: boolean;
+  /** Empezar descartaría una transcripción a medias: pide confirmación. */
+  confirmingDiscard: boolean;
+  onConfirmStart: () => void;
+  onCancelConfirm: () => void;
   onPick: () => void;
   onStart: () => void;
   onLanguageChange: (code: string) => void;
@@ -35,6 +39,9 @@ export function FileStep({
   language,
   needsAccessCode,
   hasLocalEngine,
+  confirmingDiscard,
+  onConfirmStart,
+  onCancelConfirm,
   onPick,
   onStart,
   onLanguageChange,
@@ -78,6 +85,18 @@ export function FileStep({
               <Button size="lg" onClick={onOpenCloudSettings}>
                 Añadir código de acceso
               </Button>
+            </div>
+          ) : confirmingDiscard ? (
+            <div className="space-y-3">
+              <p className="text-sm">Se descartará la transcripción a medias. ¿Quieres seguir?</p>
+              <div className="flex justify-center gap-2">
+                <Button size="lg" onClick={onConfirmStart}>
+                  Descartar y transcribir
+                </Button>
+                <Button size="lg" variant="outline" onClick={onCancelConfirm}>
+                  Volver
+                </Button>
+              </div>
             </div>
           ) : (
             <Button size="lg" className="h-12 px-10 text-base" onClick={onStart}>

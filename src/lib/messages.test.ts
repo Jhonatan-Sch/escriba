@@ -65,9 +65,12 @@ describe("stageLabel / overallFraction", () => {
   });
   it("describe cada etapa", () => {
     expect(stageLabel("preparing", null)).toBe("Preparando el audio…");
-    expect(stageLabel("transcribing", jp({ completedChunks: 0, chunkFraction: 0.45 }))).toBe(
-      "Transcribiendo… 11 %",
-    );
+    expect(
+      stageLabel("transcribing", jp({ completedChunks: 0, currentChunk: 0, chunkFraction: 0.45 })),
+    ).toBe("Transcribiendo… 11 % · parte 1 de 4");
+    expect(
+      stageLabel("transcribing", jp({ totalChunks: 1, completedChunks: 0, currentChunk: 0 })),
+    ).toBe("Transcribiendo… 0 %");
     expect(stageLabel("transcribing", jp({ status: "waiting", waitSec: 12 }))).toContain("(12 s)");
     expect(stageLabel("transcribing", jp({ status: "retrying" }))).toBe("Reintentando…");
   });
