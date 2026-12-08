@@ -19,8 +19,15 @@ export interface Platform {
    * @param onProgress fracción 0..1 del proceso, si la plataforma puede informarla.
    */
   openAudio(file: FileRef, onProgress?: (fraction: number) => void): Promise<AudioSource>;
-  /** Guarda un archivo de texto (diálogo "Guardar como" o descarga en web). */
-  saveTextFile(suggestedName: string, contents: string): Promise<void>;
+  /**
+   * Guarda un archivo (diálogo "Guardar como" o descarga en web). No hace nada si el usuario
+   * cancela el diálogo. `filter` limita las extensiones ofrecidas en el diálogo.
+   */
+  saveFile(
+    suggestedName: string,
+    data: string | Uint8Array,
+    filter: { name: string; extensions: string[] },
+  ): Promise<void>;
   /**
    * Suscribe a archivos arrastrados y soltados sobre la ventana. `onHover` indica si hay
    * archivos encima (para resaltar la zona). Devuelve la función para cancelar la suscripción.

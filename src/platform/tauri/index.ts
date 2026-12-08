@@ -84,10 +84,12 @@ export const tauriPlatform: Platform = {
     };
   },
 
-  async saveTextFile(suggestedName, contents): Promise<void> {
-    const path = await save({ defaultPath: suggestedName });
+  async saveFile(suggestedName, data, filter): Promise<void> {
+    const path = await save({ defaultPath: suggestedName, filters: [filter] });
     if (!path) return;
-    await invoke("write_text_file", { path, contents });
+    const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+    // Cuerpo crudo (sin pasar por JSON); la ruta viaja en una cabecera codificada.
+    await invoke("write_file_bytes", bytes, { headers: { path: encodeURIComponent(path) } });
   },
 
   subscribeFileDrop({ onDrop, onHover }) {

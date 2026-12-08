@@ -61,6 +61,7 @@ function App() {
       <ResultView
         output={t.output}
         copied={t.copied}
+        exporting={t.exporting}
         actionError={t.actionError}
         onCopy={t.copy}
         onExport={t.exportFile}

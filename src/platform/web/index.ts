@@ -6,6 +6,15 @@ import { decodeToSource } from "./decode";
 /** Por encima de este tamaño la decodificación en memoria del navegador es poco fiable. */
 const MAX_BYTES = 500 * 1024 * 1024;
 
+/** Tipo MIME de cada formato que se puede guardar. */
+const MIME_TYPES: Record<string, string> = {
+  txt: "text/plain;charset=utf-8",
+  srt: "application/x-subrip;charset=utf-8",
+  vtt: "text/vtt;charset=utf-8",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf: "application/pdf",
+};
+
 /** Abre un <input type="file"> temporal y devuelve el archivo elegido (o null si se cancela). */
 function pickFile(): Promise<File | null> {
   return new Promise((resolve) => {
@@ -45,8 +54,10 @@ export const webPlatform: Platform = {
     return decodeToSource(await file.file.arrayBuffer(), onProgress);
   },
 
-  async saveTextFile(suggestedName, contents): Promise<void> {
-    const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
+  async saveFile(suggestedName, data): Promise<void> {
+    const ext = suggestedName.split(".").pop()?.toLowerCase() ?? "";
+    const type = MIME_TYPES[ext] ?? "application/octet-stream";
+    const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
     const a = document.createElement("a");
     a.href = url;
     a.download = suggestedName;

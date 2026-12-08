@@ -528,10 +528,42 @@ pub async fn audio_energy(app: AppHandle, id: String) -> Result<Response, String
     Ok(Response::new(bytes))
 }
 
-/// Guarda un archivo de texto (la ruta viene del diálogo "Guardar como").
+/// Decodifica una cadena con %XX (lo que produce `encodeURIComponent`) a texto UTF-8.
+fn percent_decode(s: &str) -> Result<String, String> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = s
+                .get(i + 1..i + 3)
+                .ok_or_else(|| "Ruta de archivo mal codificada.".to_string())?;
+            let byte = u8::from_str_radix(hex, 16)
+                .map_err(|_| "Ruta de archivo mal codificada.".to_string())?;
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "Ruta de archivo mal codificada.".to_string())
+}
+
+/// Guarda un archivo. El cuerpo crudo de la petición son los bytes y la ruta (elegida en el
+/// diálogo "Guardar como") viaja en la cabecera `path`, codificada con encodeURIComponent.
 #[tauri::command]
-pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    fs::write(&path, contents).map_err(|e| format!("No se pudo guardar el archivo: {e}"))
+pub fn write_file_bytes(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Petición de guardado inválida.".into());
+    };
+    let header = request
+        .headers()
+        .get("path")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| "Falta la ruta del archivo.".to_string())?;
+    let path = percent_decode(header)?;
+    fs::write(&path, bytes).map_err(|e| format!("No se pudo guardar el archivo: {e}"))
 }
 
 /// Tamaño máximo de archivo que `read_file_bytes` entrega al WebView.
@@ -560,6 +592,15 @@ pub async fn read_file_bytes(path: String) -> Result<Response, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_decode_rutas() {
+        assert_eq!(
+            percent_decode("C%3A%5CUsuarios%5Cni%C3%B1o%20a.pdf").unwrap(),
+            r"C:\Usuarios\niño a.pdf"
+        );
+        assert!(percent_decode("a%2").is_err());
+    }
 
     #[test]
     fn cabecera_wav_correcta() {

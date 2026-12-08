@@ -21,7 +21,7 @@ pub fn run() {
             audio::read_chunk,
             audio::release_audio,
             audio::audio_energy,
-            audio::write_text_file,
+            audio::write_file_bytes,
             audio::read_file_bytes,
             models::list_models,
             models::download_model,

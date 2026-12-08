@@ -3,8 +3,8 @@ import type { Segment } from "../types";
 /** Pausa (s) a partir de la cual se abre un párrafo nuevo. */
 const PARAGRAPH_GAP_SEC = 2;
 
-/** Texto plano: segmentos unidos en párrafos separados por línea en blanco. */
-export function toTxt(segments: Segment[]): string {
+/** Agrupa los segmentos en párrafos: una pausa mayor de 2 s abre uno nuevo. */
+export function toParagraphs(segments: Segment[]): string[] {
   const paragraphs: string[] = [];
   let current: string[] = [];
   let prevEnd: number | undefined;
@@ -20,5 +20,10 @@ export function toTxt(segments: Segment[]): string {
     prevEnd = seg.end;
   }
   if (current.length) paragraphs.push(current.join(" "));
-  return paragraphs.join("\n\n");
+  return paragraphs;
+}
+
+/** Texto plano: segmentos unidos en párrafos separados por línea en blanco. */
+export function toTxt(segments: Segment[]): string {
+  return toParagraphs(segments).join("\n\n");
 }

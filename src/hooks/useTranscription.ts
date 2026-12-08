@@ -5,8 +5,13 @@ import {
   createRouter,
   estimateSeconds,
   runJob,
+  PdfUnsupportedTextError,
+  toDocx,
+  toParagraphs,
+  toPdf,
   toSrt,
   toTxt,
+  toVtt,
   type Backend,
   type JobProgress,
   type JobResult,
@@ -17,9 +22,12 @@ import {
   AudioReadError,
   describeError,
   describeRouterEvent,
+  formatAudioLength,
   overallFraction,
   remainingSeconds,
 } from "@/lib/messages";
+import { languageName } from "@/lib/languages";
+import { loadPdfFonts } from "@/lib/pdfFonts";
 import { loadRtf, saveRtf } from "@/lib/rtf";
 import type { FileRef, Platform } from "@/platform";
 import type { LocalModels } from "./useLocalModels";
@@ -31,11 +39,25 @@ const warmModels = new Set<string>();
 /** Cuotas agotadas, recordadas entre transcripciones y reinicios. */
 const cooldowns = createLocalStorageCooldownStore();
 
+/** Formatos en los que se puede guardar la transcripción. */
+export type ExportKind = "txt" | "docx" | "pdf" | "srt" | "vtt";
+
+const EXPORT_FILTERS: Record<ExportKind, { name: string; extensions: string[] }> = {
+  txt: { name: "Texto", extensions: ["txt"] },
+  docx: { name: "Documento de Word", extensions: ["docx"] },
+  pdf: { name: "PDF", extensions: ["pdf"] },
+  srt: { name: "Subtítulos SRT", extensions: ["srt"] },
+  vtt: { name: "Subtítulos WebVTT", extensions: ["vtt"] },
+};
+
 export type Phase = "idle" | "preparing" | "transcribing";
 
 export interface TranscriptionOutput {
   text: string;
   srt: string;
+  vtt: string;
+  /** Texto agrupado en párrafos (para DOCX y PDF). */
+  paragraphs: string[];
   language?: string;
   /** Duración del audio, en segundos. */
   durationSec: number;
@@ -68,6 +90,7 @@ export function useTranscription(
   const [error, setError] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -200,6 +223,8 @@ export function useTranscription(
       setOutput({
         text: toTxt(result.segments),
         srt: toSrt(result.segments),
+        vtt: toVtt(result.segments),
+        paragraphs: toParagraphs(result.segments),
         language: result.language,
         durationSec: source.durationSec,
         elapsedSec: (end - startedAt) / 1000,
@@ -264,15 +289,35 @@ export function useTranscription(
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
   const exportFile = useCallback(
-    async (kind: "txt" | "srt") => {
+    async (kind: ExportKind) => {
       if (!platform || !output) return;
+      setActionError(null);
+      setExporting(true);
       try {
-        await platform.saveTextFile(
-          `${output.baseName}.${kind}`,
-          kind === "txt" ? output.text : output.srt,
+        let data: string | Uint8Array;
+        if (kind === "docx" || kind === "pdf") {
+          const content = {
+            title: output.baseName,
+            meta: [
+              `Idioma: ${languageName(output.language)}`,
+              `${formatAudioLength(output.durationSec)} de audio`,
+              new Date().toLocaleDateString("es"),
+            ].join(" · "),
+            paragraphs: output.paragraphs,
+          };
+          data =
+            kind === "docx" ? await toDocx(content) : await toPdf(content, await loadPdfFonts());
+        } else {
+          data = kind === "txt" ? output.text : output[kind];
+        }
+        await platform.saveFile(`${output.baseName}.${kind}`, data, EXPORT_FILTERS[kind]);
+      } catch (e) {
+        console.error(e);
+        setActionError(
+          e instanceof PdfUnsupportedTextError ? e.message : "No pudimos guardar el archivo.",
         );
-      } catch {
-        setActionError("No pudimos guardar el archivo.");
+      } finally {
+        setExporting(false);
       }
     },
     [platform, output],
@@ -306,6 +351,7 @@ export function useTranscription(
     actionError,
     cancelled,
     copied,
+    exporting,
     remainingSec,
     selectFile,
     pickFile,

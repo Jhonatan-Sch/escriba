@@ -1,20 +1,54 @@
-import { Check, Copy, FileText, Subtitles } from "lucide-react";
+import { Check, ChevronDown, Copy, FileText, Loader2, Save, Subtitles } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { languageName } from "@/lib/languages";
 import { describeTranscriber, formatAudioLength, formatElapsed } from "@/lib/messages";
-import type { TranscriptionOutput } from "@/hooks/useTranscription";
+import type { ExportKind, TranscriptionOutput } from "@/hooks/useTranscription";
 
 interface Props {
   output: TranscriptionOutput;
   copied: boolean;
   actionError: string | null;
   onCopy: () => void;
-  onExport: (kind: "txt" | "srt") => void;
+  exporting: boolean;
+  onExport: (kind: ExportKind) => void;
   onNew: () => void;
 }
 
 /** Resultado: texto legible, información y acciones. */
-export function ResultView({ output, copied, actionError, onCopy, onExport, onNew }: Props) {
+const EXPORT_OPTIONS: { kind: ExportKind; icon: ReactNode; label: string; hint: string }[] = [
+  { kind: "txt", icon: <FileText />, label: "Texto (.txt)", hint: "Texto plano, sin formato" },
+  { kind: "docx", icon: <FileText />, label: "Word (.docx)", hint: "Documento editable" },
+  { kind: "pdf", icon: <FileText />, label: "PDF (.pdf)", hint: "Listo para leer o imprimir" },
+  {
+    kind: "srt",
+    icon: <Subtitles />,
+    label: "Subtítulos SRT (.srt)",
+    hint: "Con marcas de tiempo",
+  },
+  {
+    kind: "vtt",
+    icon: <Subtitles />,
+    label: "Subtítulos WebVTT (.vtt)",
+    hint: "Para video en web",
+  },
+];
+
+export function ResultView({
+  output,
+  copied,
+  actionError,
+  exporting,
+  onCopy,
+  onExport,
+  onNew,
+}: Props) {
   return (
     <section className="space-y-4">
       <div className="bg-card max-h-[28rem] min-h-48 overflow-y-auto rounded-2xl border p-6 shadow-sm">
@@ -30,12 +64,26 @@ export function ResultView({ output, copied, actionError, onCopy, onExport, onNe
         <Button onClick={onCopy}>
           {copied ? <Check /> : <Copy />} {copied ? "¡Copiado!" : "Copiar"}
         </Button>
-        <Button variant="outline" onClick={() => onExport("txt")}>
-          <FileText /> Guardar como texto (.txt)
-        </Button>
-        <Button variant="outline" onClick={() => onExport("srt")}>
-          <Subtitles /> Guardar subtítulos (.srt)
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" disabled={exporting}>
+              {exporting ? <Loader2 className="animate-spin" /> : <Save />}
+              {exporting ? "Generando…" : "Guardar como…"}
+              {!exporting && <ChevronDown />}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            {EXPORT_OPTIONS.map((o) => (
+              <DropdownMenuItem key={o.kind} onSelect={() => onExport(o.kind)}>
+                {o.icon}
+                <span className="flex flex-col">
+                  <span>{o.label}</span>
+                  <span className="text-muted-foreground text-xs">{o.hint}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button variant="ghost" className="ml-auto" onClick={onNew}>
           Nueva transcripción
         </Button>
