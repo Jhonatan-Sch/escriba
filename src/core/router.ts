@@ -31,7 +31,9 @@ export type SkipReason = "cooldown" | "no-timestamps" | "too-large" | "disabled"
 export type RouterEvent =
   | { type: "attempt"; providerId: string }
   | { type: "fallback"; from: string; to: string; reason: FallbackReason }
-  | { type: "skipped"; providerId: string; reason: SkipReason };
+  | { type: "skipped"; providerId: string; reason: SkipReason }
+  /** Un proveedor falló (para diagnóstico; la UI no lo muestra). */
+  | { type: "failed"; providerId: string; error: unknown };
 
 export interface RouterOptions {
   /** Proveedores en orden de prioridad. */
@@ -155,6 +157,7 @@ export function createRouter(opts: RouterOptions): Provider {
             // Error desconocido: no se oculta con un fallback.
             throw e;
           }
+          onEvent?.({ type: "failed", providerId: p.id, error: e });
           causes.push({ providerId: p.id, error: e });
           lastFailed = p.id;
           pending = reasonOf(e);

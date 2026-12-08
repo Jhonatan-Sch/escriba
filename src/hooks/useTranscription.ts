@@ -207,10 +207,20 @@ export function useTranscription(
       if (localEngine && (mode === "local" || activeReady)) {
         providers.push(localEngine.createProvider(activeModel));
       }
+      console.info(
+        "[escriba] cadena:",
+        providers.map((p) => p.id),
+        { mode, activeModel, activeReady },
+      );
       const router = createRouter({
         providers,
+        // El formato de exportación se elige después: no se descartan proveedores sin tiempos
+        // (Gemini). Si alguno interviene, el resultado desactiva SRT/VTT (withoutTimestamps).
+        requireTimestamps: false,
         cooldowns,
         onEvent: (e) => {
+          // Rastro técnico en la consola (F12) para diagnosticar la cadena.
+          console.info("[escriba] router:", e);
           const msg = describeRouterEvent(e);
           if (msg) setNotice(msg);
         },

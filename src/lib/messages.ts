@@ -68,7 +68,7 @@ function capitalize(s: string): string {
 
 /** Aviso amable para un evento del router; null si no merece avisar al usuario. */
 export function describeRouterEvent(e: RouterEvent): string | null {
-  if (e.type === "attempt") return null;
+  if (e.type === "attempt" || e.type === "failed") return null;
   if (e.type === "skipped") {
     if (e.reason === "cooldown") {
       return `${capitalize(providerLabel(e.providerId))} sigue en su límite gratuito. Usamos otro método.`;
