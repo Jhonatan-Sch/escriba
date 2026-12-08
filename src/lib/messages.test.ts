@@ -10,6 +10,7 @@ import {
 import {
   AudioReadError,
   describeError,
+  formatWait,
   describeRouterEvent,
   describeTranscriber,
   formatAudioLength,
@@ -29,9 +30,24 @@ const jp = (p: Partial<JobProgress> = {}): JobProgress => ({
 });
 
 describe("describeError", () => {
+  it("límite agotado: dice cuánto falta y sugiere el equipo según lo que haya", () => {
+    const e = new RateLimitError("x", "router", 42 * 60);
+    expect(describeError(e, { hasLocalEngine: true, localReady: true })).toMatch(
+      /en 42 min.*"En este equipo"/,
+    );
+    expect(describeError(e, { hasLocalEngine: true, localReady: false })).toContain("descarga");
+    expect(describeError(e)).not.toContain("equipo");
+  });
+
+  it("formatWait: segundos, minutos y horas", () => {
+    expect(formatWait(30)).toBe("en 30 s");
+    expect(formatWait(61)).toBe("en 2 min");
+    expect(formatWait(3900)).toBe("en 1 h 5 min");
+  });
+
   it("traduce errores sin tecnicismos", () => {
     expect(describeError(new AuthError("x", "groq"))).toContain("Revísalo en Ajustes");
-    expect(describeError(new RateLimitError("x", "groq"))).toContain("límite gratuito");
+    expect(describeError(new RateLimitError("x", "groq"))).toContain("límite");
     expect(describeError(new AudioReadError("boom"))).toContain("No pudimos leer este archivo");
     expect(describeError(new FatalProviderError("x", "local"))).toContain("en tu equipo");
     expect(describeError("cualquier cosa")).toBe("Algo salió mal. Inténtalo de nuevo.");

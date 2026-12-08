@@ -40,11 +40,46 @@ describe("createGeminiProvider", () => {
     expect(parts[1].inline_data.mime_type).toBe("audio/wav");
     expect(typeof parts[1].inline_data.data).toBe("string");
     expect(r).toEqual({
-      segments: [{ start: 0, end: 2, text: "Hola a todos." }],
+      segments: [{ start: 0, end: 2, text: "Hola a todos.", paragraphStart: true }],
       language: "es",
       provider: "gemini",
       timestamps: false,
     });
+  });
+
+  it("idioma elegido: texto plano, prompt de párrafos y sin esquema JSON", async () => {
+    const f = vi.fn(async () => reply("Uno.\n\nDos."));
+    await make(f).transcribe(small, { language: "es" });
+    const body = JSON.parse(
+      (f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(body.generationConfig.responseMimeType).toBeUndefined();
+    expect(body.contents[0].parts[0].text).toContain("blank line");
+  });
+
+  it("idioma automático: pide JSON, separa idioma y reparte párrafos por longitud", async () => {
+    const f = vi.fn(async () =>
+      reply(JSON.stringify({ language: "FR", text: "Bonjour.\n\nÇa va bien aujourd'hui." })),
+    );
+    const r = await make(f).transcribe(wav(10), {});
+    const body = JSON.parse(
+      (f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(body.generationConfig.responseMimeType).toBe("application/json");
+    expect(body.generationConfig.responseSchema.required).toEqual(["language", "text"]);
+    expect(r.language).toBe("fr");
+    expect(r.segments.map((s) => s.text)).toEqual(["Bonjour.", "Ça va bien aujourd'hui."]);
+    expect(r.segments.every((s) => s.paragraphStart)).toBe(true);
+    expect(r.segments[0].start).toBe(0);
+    expect(r.segments[0].end).toBeCloseTo(r.segments[1].start);
+    expect(r.segments[1].end).toBeCloseTo(10);
+  });
+
+  it("idioma automático: si la respuesta no es JSON válido, cae a texto plano sin idioma", async () => {
+    const f = vi.fn(async () => reply("Hola.\n\nAdiós."));
+    const r = await make(f).transcribe(small, {});
+    expect(r.language).toBeUndefined();
+    expect(r.segments.map((s) => s.text)).toEqual(["Hola.", "Adiós."]);
   });
 
   it("sin voz: sin segmentos", async () => {
@@ -69,7 +104,7 @@ describe("createGeminiProvider", () => {
     const big = wav(600);
     expect(big.size).toBeGreaterThan(19_000_000);
     const r = await make(f).transcribe(big, {});
-    expect(r.segments).toEqual([{ start: 0, end: 600, text: "texto largo" }]);
+    expect(r.segments).toEqual([{ start: 0, end: 600, text: "texto largo", paragraphStart: true }]);
 
     const start = calls[0];
     const h = start.init.headers as Record<string, string>;

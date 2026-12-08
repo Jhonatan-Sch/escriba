@@ -1,5 +1,5 @@
 import { AuthError, FatalProviderError, RateLimitError, TransientError } from "../errors";
-import type { Provider, TranscriptionResult } from "../types";
+import type { Provider, Segment, TranscriptionResult } from "../types";
 import { bytesToBase64 } from "./base64";
 
 const ID = "gemini";
@@ -81,20 +81,77 @@ function wavDurationSec(bytes: number): number {
   return Math.max(0, bytes - WAV_HEADER_BYTES) / WAV_BYTES_PER_SEC;
 }
 
-function prompt(language?: string): string {
-  const lang = language
-    ? `The audio is in the language with ISO 639-1 code "${language}".`
-    : "Keep the original language of the audio.";
+const PARAGRAPH_RULE =
+  "Separate paragraphs with one blank line: start a new paragraph when the speaker changes " +
+  "or when the topic changes. Do not add labels, headings, or anything that was not said.";
+
+/** Prompt de texto plano (idioma ya conocido). */
+function prompt(language: string): string {
   return (
     "Transcribe this audio verbatim. Do not summarize, translate, or add comments. " +
     "Do not add timestamps or speaker labels. " +
-    `${lang} Return only the transcribed text. If there is no speech, return an empty response.`
+    PARAGRAPH_RULE +
+    " " +
+    `The audio is in the language with ISO 639-1 code "${language}". ` +
+    "Return only the transcribed text. If there is no speech, return an empty response."
   );
 }
 
+/** Prompt para idioma automático: la respuesta es JSON { language, text }. */
+function promptWithLanguage(): string {
+  return (
+    "Transcribe this audio verbatim. Do not summarize, translate, or add comments. " +
+    "Do not add timestamps or speaker labels. Keep the original language of the audio. " +
+    'Return JSON with "language" (the ISO 639-1 code of the spoken language, e.g. "es") and ' +
+    '"text" (the transcription). In "text", separate paragraphs with a blank line ("\n\n"): ' +
+    "start a new paragraph when the speaker changes or when the topic changes. " +
+    "Do not add labels, headings, or anything that was not said. " +
+    'If there is no speech, return an empty "text".'
+  );
+}
+
+const LANGUAGE_SCHEMA = {
+  type: "OBJECT",
+  properties: { language: { type: "STRING" }, text: { type: "STRING" } },
+  required: ["language", "text"],
+};
+
+/** Interpreta la respuesta JSON { language, text }; null si no tiene esa forma. */
+function parseStructured(raw: string): { language?: string; text: string } | null {
+  try {
+    const o = JSON.parse(raw) as { language?: unknown; text?: unknown } | null;
+    if (!o || typeof o !== "object" || typeof o.text !== "string") return null;
+    const lang =
+      typeof o.language === "string" && /^[a-z]{2,3}$/i.test(o.language.trim())
+        ? o.language.trim().toLowerCase()
+        : undefined;
+    return { language: lang, text: o.text };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Proveedor Gemini (modelo Flash con nivel gratuito). No da marcas de tiempo: devuelve un
- * único segmento que abarca todo el trozo. Si el trozo no cabe en línea, usa la Files API.
+ * Parte el texto en párrafos (líneas en blanco) y reparte los tiempos del trozo en
+ * proporción a la longitud de cada uno. Los tiempos no son fiables, pero son continuos.
+ */
+export function splitParagraphs(text: string, durationSec: number): Segment[] {
+  const paras = text
+    .split(/\r?\n\s*\r?\n/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const total = paras.reduce((n, t) => n + t.length, 0);
+  let acc = 0;
+  return paras.map((t) => {
+    const start = (acc / total) * durationSec;
+    acc += t.length;
+    return { start, end: (acc / total) * durationSec, text: t, paragraphStart: true };
+  });
+}
+
+/**
+ * Proveedor Gemini (modelo Flash con nivel gratuito). Sin tiempos fiables: devuelve un segmento
+ * por párrafo, con tiempos repartidos por longitud dentro del trozo. Si el trozo no cabe en línea, usa la Files API.
  */
 export function createGeminiProvider({
   apiKey,
@@ -182,24 +239,41 @@ export function createGeminiProvider({
           method: "POST",
           headers: { ...auth, "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt(language) }, audioPart] }],
-            generationConfig: { temperature: 0 },
+            contents: [
+              { parts: [{ text: language ? prompt(language) : promptWithLanguage() }, audioPart] },
+            ],
+            // Con idioma automático se pide JSON { language, text } para separar el idioma.
+            generationConfig: language
+              ? { temperature: 0 }
+              : {
+                  temperature: 0,
+                  responseMimeType: "application/json",
+                  responseSchema: LANGUAGE_SCHEMA,
+                },
           }),
           signal,
         });
         const data = (await res.json()) as GenerateResponse;
-        const text = (data.candidates?.[0]?.content?.parts ?? [])
+        const raw = (data.candidates?.[0]?.content?.parts ?? [])
           .map((p) => p.text ?? "")
           .join("")
           .trim();
+        // Con idioma automático se espera JSON; si no se entiende, se usa como texto plano.
+        const structured = language ? null : parseStructured(raw);
+        const text = structured ? structured.text.trim() : raw;
         if (!text && data.promptFeedback?.blockReason) {
           throw new FatalProviderError(
             `Gemini bloqueó la petición (${data.promptFeedback.blockReason})`,
             ID,
           );
         }
-        const segments = text ? [{ start: 0, end: wavDurationSec(audio.size), text }] : [];
-        return { segments, language, provider: ID, timestamps: false };
+        const segments = text ? splitParagraphs(text, wavDurationSec(audio.size)) : [];
+        return {
+          segments,
+          language: language ?? structured?.language,
+          provider: ID,
+          timestamps: false,
+        };
       } finally {
         // El archivo subido se borra en cuanto se usa (mejor esfuerzo; caduca solo a las 48 h).
         if (uploaded?.name) {

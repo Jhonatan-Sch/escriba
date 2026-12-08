@@ -8,6 +8,19 @@ const res = (segments: { start: number; end: number; text: string }[]): Transcri
 });
 
 describe("mergeChunks", () => {
+  it("conserva paragraphStart", () => {
+    const out = mergeChunks([
+      {
+        plan: { index: 0, start: 10, end: 20 },
+        result: {
+          segments: [{ start: 0, end: 5, text: "a", paragraphStart: true }],
+          provider: "gemini",
+        },
+      },
+    ]);
+    expect(out).toEqual([{ start: 10, end: 15, text: "a", paragraphStart: true }]);
+  });
+
   it("desplaza los tiempos por plan.start", () => {
     const out = mergeChunks([
       {

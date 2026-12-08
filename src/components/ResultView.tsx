@@ -57,9 +57,13 @@ export function ResultView({
   return (
     <section className="space-y-4">
       <div className="bg-card max-h-[28rem] min-h-48 overflow-y-auto rounded-2xl border p-6 shadow-sm">
-        <p className="text-base leading-relaxed whitespace-pre-wrap select-text">
-          {output.text || "No se detectó voz en este archivo."}
-        </p>
+        <div className="space-y-4 text-base leading-relaxed select-text">
+          {output.paragraphs.length > 0 ? (
+            output.paragraphs.map((p, i) => <p key={i}>{p}</p>)
+          ) : (
+            <p>No se detectó voz en este archivo.</p>
+          )}
+        </div>
       </div>
       <p className="text-muted-foreground text-xs">
         Idioma: {languageName(output.language)} · {formatAudioLength(output.durationSec)} de audio ·

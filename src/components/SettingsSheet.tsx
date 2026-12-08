@@ -1,3 +1,5 @@
+import { TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { AccessCodeField } from "@/components/AccessCodeField";
 import { ModelList } from "@/components/ModelList";
 import { MoreCloudServices } from "@/components/MoreCloudServices";
@@ -70,6 +72,10 @@ export function SettingsSheet({
   busy,
   focusCloud,
 }: Props) {
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Modo nube sin modelo local descargado: no hay último recurso si se agotan los servicios.
+  const showBackupHint =
+    hasLocalEngine && settings.mode === "cloud" && local.loaded && !local.activeReady;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
@@ -116,10 +122,33 @@ export function SettingsSheet({
               autoFocus={focusCloud}
             />
             <MoreCloudServices settings={settings} hasHttpFetch={hasHttpFetch} />
+            {showBackupHint && (
+              <div
+                role="note"
+                className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <p>
+                  Si se agotan los servicios en la nube, no habrá respaldo en tu equipo. Descarga un
+                  modelo para que la transcripción nunca se quede a medias.{" "}
+                  <button
+                    type="button"
+                    className="font-medium underline underline-offset-2"
+                    onClick={() => setAdvancedOpen(true)}
+                  >
+                    Ver modelos
+                  </button>
+                </p>
+              </div>
+            )}
           </section>
 
           {hasLocalEngine && (
-            <details className="group space-y-3">
+            <details
+              className="group space-y-3"
+              open={advancedOpen}
+              onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+            >
               <summary className="cursor-pointer font-medium">Avanzado</summary>
               <div className="pt-3">
                 <ModelList

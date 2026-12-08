@@ -11,6 +11,16 @@ describe("toTxt", () => {
     expect(out).toBe("Hola mundo.\n\nOtro párrafo.");
   });
 
+  it("respeta paragraphStart aunque no haya pausas", () => {
+    expect(
+      toTxt([
+        { start: 0, end: 1, text: "a", paragraphStart: true },
+        { start: 1, end: 2, text: "b", paragraphStart: true },
+        { start: 2, end: 3, text: "c" },
+      ]),
+    ).toBe("a\n\nb c");
+  });
+
   it("pausa de exactamente 2 s no separa; vacío -> ''", () => {
     expect(
       toTxt([

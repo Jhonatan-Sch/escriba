@@ -16,8 +16,27 @@ export class AudioReadError extends Error {
   }
 }
 
+/** Espera legible: "en 40 s", "en 42 min", "en 1 h 5 min". */
+export function formatWait(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  if (s < 60) return `en ${Math.max(1, s)} s`;
+  const m = Math.ceil(s / 60);
+  if (m < 60) return `en ${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest === 0 ? `en ${h} h` : `en ${h} h ${rest} min`;
+}
+
+/** Qué hay disponible en el equipo, para sugerir una salida en los mensajes de error. */
+export interface ErrorContext {
+  /** La plataforma tiene motor local. */
+  hasLocalEngine?: boolean;
+  /** El modelo local activo está descargado. */
+  localReady?: boolean;
+}
+
 /** Convierte cualquier error del flujo en un mensaje amable, sin tecnicismos. */
-export function describeError(e: unknown): string {
+export function describeError(e: unknown, ctx: ErrorContext = {}): string {
   if (e instanceof AllProvidersFailedError) {
     const causes = e.causes.map((c) => c.error);
     const base = "No pudimos completar la transcripción con ninguno de los métodos disponibles.";
@@ -36,7 +55,17 @@ export function describeError(e: unknown): string {
     return "El código del modo rápido no es válido. Revísalo en Ajustes.";
   }
   if (e instanceof RateLimitError) {
-    return "Se alcanzó el límite gratuito del modo rápido. Inténtalo de nuevo más tarde.";
+    const when =
+      e.retryAfterSec !== undefined && e.retryAfterSec > 0 ? formatWait(e.retryAfterSec) : null;
+    const base = "Los servicios gratuitos en la nube alcanzaron su límite de uso por ahora.";
+    const retry = when ? ` El primero vuelve a estar disponible ${when}.` : " Inténtalo más tarde.";
+    let tip = "";
+    if (ctx.localReady) {
+      tip = ' Para seguir ahora, elige "En este equipo" en Ajustes.';
+    } else if (ctx.hasLocalEngine) {
+      tip = ' Para seguir ahora, descarga un motor en Ajustes (Avanzado) y elige "En este equipo".';
+    }
+    return base + retry + tip;
   }
   if (e instanceof TransientError) {
     return "No pudimos conectar con el servicio en la nube. Revisa tu conexión e inténtalo de nuevo.";

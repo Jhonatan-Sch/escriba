@@ -101,8 +101,8 @@ Verificado en diciembre de 2026 con fuentes oficiales. (nv) = no verificado: hay
 | # | Proveedor | Gratuidad | Límites clave | Timestamps | Notas |
 |---|---|---|---|---|---|
 | 1 | **Groq** (whisper-large-v3-turbo / v3) | Recurrente | 20 RPM, 2.000 RPD, 2 h audio/hora, 8 h/día, ≤25 MB por archivo | Segmento + palabra | 429 + `retry-after`, `x-ratelimit-*`. ¿Tarjeta? (nv) |
-| 2 | **Cloudflare Workers AI** (whisper-large-v3-turbo) | Recurrente diaria | 10.000 Neurons/día ≈ 200 min/día, reinicio 00:00 UTC | Segmentos + VTT | Tamaño máx. y formato de error (nv) |
-| 3 | **Google Gemini** Flash / Flash-Lite | Recurrente | RPM/RPD solo visibles en AI Studio (nv), inline ≤20 MB | **No estructurados** | ⚠️ El free tier usa los datos para entrenar: avisar al usuario |
+| 2 | **Cloudflare Workers AI** (whisper-large-v3-turbo) | Recurrente diaria | 10.000 Neurons/día ≈ 200 min/día, reinicio 00:00 UTC | Segmentos + VTT | ✅ Probado (2026-12-08): acepta trozos de 600 s (~25,6 MB en base64). Sin CORS: va por tauri-plugin-http (solo escritorio). Cuota agotada = código 3036 |
+| 3 | **Google Gemini** Flash / Flash-Lite | Recurrente | RPM/RPD solo visibles en AI Studio (nv), inline ≤20 MB | **No estructurados** | ⚠️ El free tier usa los datos para entrenar: avisar al usuario. ✅ Probado (2026-12-08) con `gemini-3.8-flash`; trozos >14 MB por la Files API |
 | 4 | **ElevenLabs Scribe** | Mensual | 4,5 h/mes batch | (nv) | Alta calidad |
 | 5 | **Deepgram** Nova-3 | Crédito único $200, sin tarjeta | ≈775 h en total | Palabra | No caduca |
 | 6 | AssemblyAI ($50) · Speechmatics ($100) · Gladia (50 €) | Crédito único | — | (nv) | Opcionales. Gladia entrena con los datos por defecto |
@@ -126,8 +126,13 @@ para transcribir.
    principal). Asistente guiado: abre la página del proveedor, instrucciones paso a paso, detección
    de la clave en el portapapeles y **validación inmediata** con una petición de prueba. La app lo
    sugiere según el hardware ("en tu equipo, 1 h de audio ≈ 40 min en local o ≈ 2 min en modo rápido").
-3. **Puter.js**: experimento en la Fase 3 (login de un clic, el usuario paga su cuota). Requiere
-   una prueba de concepto en Tauri, límites reales y revisión de privacidad.
+3. **Puter.js**: evaluado el 2026-12-08 y **aplazado a la Fase 4** (decisión del autor). Tiene
+   `puter.ai.speech2txt`, pero: sus términos (sección 8, 2023) prohíben apps de terceros; la
+   política de privacidad (2022) no cubre la IA ni a los terceros que reciben el audio; no hay
+   evidencia de que `puter.auth.signIn` funcione en WebView2/Tauri (`unsupported_origin`); la
+   cuota gratuita y el coste por hora no se publican; máx. 10 MiB por petición y tiempos solo por
+   palabra (con Gemini). Revisar al hacer el asistente de "Modo rápido" y preguntar a Puter.
+   Fuentes: docs.puter.com/AI/speech2txt, docs.puter.com/Auth/signIn, puter.com/terms, puter.com/privacy.
 4. **OpenRouter (OAuth PKCE)**, más adelante: login de un clic para quien prefiera pagar
    céntimos por máxima calidad.
 
@@ -143,7 +148,7 @@ y va contra las condiciones de los proveedores).
 | 0 | ✅ Repo, Tauri + React, CI básico, estructura de carpetas, licencia | — |
 | 1 | ✅ Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
 | 2 | ✅ Motor local whisper.cpp (descarga de modelos, GPU Vulkan, modelo según hardware) → **experiencia por defecto, sin claves** | Windows |
-| 3 | ProviderRouter completo con fallback + más proveedores (+ prueba de concepto de Puter.js) + DOCX/PDF/VTT + cortes en silencios | Windows + Web |
+| 3 | ✅ ProviderRouter con fallback + Cloudflare y Gemini + DOCX/PDF/VTT + cortes en silencios (Puter aplazado a la Fase 4) | Windows + Web |
 | 4 | Persistencia, reanudación, gestión segura de claves, **asistente "Modo rápido"**, pulido UI → **MVP** | Windows + Web |
 | 5 | Android (modelos pequeños, permisos, background) | Android |
 | 6 | Builds macOS / Linux en GitHub Actions, publicación de releases + **versión web publicada con motor local (transformers.js + WebGPU)** (aplazado desde la 2d) | macOS, Linux, Web |
@@ -165,14 +170,14 @@ y va contra las condiciones de los proveedores).
 - [x] Modelos por defecto: PC con GPU → large-v3-turbo q5 (~550 MB); PC sin GPU → small; móvil → base (tiny en equipos modestos). Se descargan en el primer uso; no van en el instalador.
 - [x] Lista y orden por defecto de proveedores: orden de la sección 5, confirmado por el autor (2026-12-05).
 
-## 9. Fase 3 (aprobada 2026-12-06)
+## 9. Fase 3 (aprobada 2026-12-06, completada 2026-12-08)
 
 | Paso | Contenido |
 | --- | --- |
 | 3a | **ProviderRouter**: cadena con fallback automático, enfriamiento por cuota (`retry-after`), respeto de capacidades (sin timestamps → no apto para SRT/VTT) |
 | 3b | **Cortes en silencios** (elimina el texto repetido entre trozos) |
 | 3c | Exportar **DOCX, PDF y VTT** |
-| 3d | Más proveedores: **Cloudflare**, **Gemini** (con aviso de privacidad), prueba de concepto de **Puter** |
+| 3d | Más proveedores: **Cloudflare**, **Gemini** (con aviso de privacidad). Puter: evaluado y aplazado a la Fase 4 (ver 5.1) |
 
 Política del router:
 

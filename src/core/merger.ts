@@ -23,7 +23,11 @@ export function mergeChunks(items: { plan: ChunkPlan; result: TranscriptionResul
       const start = seg.start + plan.start;
       const end = seg.end + plan.start;
       const mid = (start + end) / 2;
-      if (mid >= left && mid < right) out.push({ start, end, text });
+      if (mid >= left && mid < right) {
+        out.push(
+          seg.paragraphStart ? { start, end, text, paragraphStart: true } : { start, end, text },
+        );
+      }
     }
   });
 

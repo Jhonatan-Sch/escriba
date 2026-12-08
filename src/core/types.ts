@@ -6,6 +6,8 @@ export interface Segment {
   end: number;
   /** Texto transcrito. */
   text: string;
+  /** El proveedor marca aquí un párrafo nuevo (p. ej. Gemini, cuyos tiempos no son fiables). */
+  paragraphStart?: boolean;
 }
 
 /** Resultado de transcribir un fragmento de audio. */

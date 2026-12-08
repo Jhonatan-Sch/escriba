@@ -276,7 +276,9 @@ export function useTranscription(
       if (e instanceof JobAbortedError) setCancelled(true);
       else {
         console.error(e);
-        setError(describeError(e));
+        setError(
+          describeError(e, { hasLocalEngine: localEngine !== undefined, localReady: activeReady }),
+        );
       }
     } finally {
       try {
