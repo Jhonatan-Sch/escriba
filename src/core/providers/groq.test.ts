@@ -15,6 +15,26 @@ describe("createGroqProvider", () => {
     expect(p.capabilities).toEqual({ timestamps: true, maxBytes: 25 * 1024 * 1024 });
   });
 
+  it("pausar corta la petición en curso (no la trata como fallo de red)", async () => {
+    // fetch simulado que, como el real, rechaza con AbortError al abortar la señal.
+    const fetchFn = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    const controller = new AbortController();
+    const pending = make(fetchFn as unknown as typeof fetch).transcribe(audio, {
+      signal: controller.signal,
+    });
+    controller.abort();
+    const err = await pending.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect(err).not.toBeInstanceOf(TransientError);
+  });
+
   it("envía la petición correcta y mapea la respuesta", async () => {
     const fetchFn = vi.fn(async () =>
       json({

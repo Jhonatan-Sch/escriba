@@ -36,7 +36,7 @@ export function createGroqProvider({
   return {
     id: ID,
     capabilities: { timestamps: true, maxBytes: 25 * 1024 * 1024 },
-    async transcribe(audio, { language }): Promise<TranscriptionResult> {
+    async transcribe(audio, { language, signal }): Promise<TranscriptionResult> {
       const form = new FormData();
       form.append("file", audio, "chunk.wav");
       form.append("model", model);
@@ -51,8 +51,11 @@ export function createGroqProvider({
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}` },
           body: form,
+          // Pausar o cancelar corta la petición en curso, sin esperar a que termine.
+          signal,
         });
       } catch (e) {
+        if (signal?.aborted) throw e;
         throw new TransientError(`Fallo de red: ${(e as Error).message}`, ID);
       }
 
