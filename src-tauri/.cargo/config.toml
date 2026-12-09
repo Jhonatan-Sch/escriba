@@ -9,3 +9,14 @@ CMAKE_GENERATOR = "Ninja"
 # arrancar en equipos sin ellas (0xc000001d, instrucción ilegal). Con OFF se usa una base común
 # (AVX2/FMA/F16C, procesadores de 2013 en adelante), igual en local y en CI.
 GGML_NATIVE = "OFF"
+# whisper.cpp también con la biblioteca de C/C++ estática (/MT), a juego con `crt-static` de abajo.
+# cmake-rs añade -MT, pero CMake pone después /MD en sus opciones de Release y gana. Como
+# whisper.cpp pide CMake 3.5, hay que activar la política CMP0091 para que respete esta variable.
+CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
+CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
+
+# Biblioteca de C/C++ de Microsoft dentro del exe (enlace estático, /MT). Sin esto el programa
+# depende de MSVCP140.dll (Visual C++ Redistributable), que un Windows recién instalado no trae, y
+# no arrancaría. whisper.cpp se alinea con las variables CMAKE_* de [env].
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

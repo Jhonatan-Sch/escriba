@@ -30,7 +30,7 @@ jobs:
         with:
           workspaces: src-tauri -> C:\t
           # Cambiar al alterar opciones de compilación de whisper.cpp (su build.rs no las vigila).
-          prefix-key: v1-ggml-portable
+          prefix-key: v2-crt-static
       - run: pnpm install --frozen-lockfile
       # Ninja viene dentro de Visual Studio en el runner; lo añadimos al PATH.
       - name: Añadir Ninja al PATH
