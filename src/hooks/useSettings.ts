@@ -61,6 +61,8 @@ function useSecrets(store: SecretStore | null) {
   const [values, setValues] = useState<SecretValues>(emptySecrets);
   const [loaded, setLoaded] = useState(false);
   const [fellBack, setFellBack] = useState(false);
+  // No se pudo borrar un código del almacén seguro (podría reaparecer al reiniciar).
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const pending = useRef(new Map<SecretName, string>());
   const timers = useRef(new Map<SecretName, ReturnType<typeof setTimeout>>());
   // Cadena de escrituras: se aplican en orden aunque el almacén sea lento.
@@ -77,7 +79,6 @@ function useSecrets(store: SecretStore | null) {
       })
       .catch((e) => {
         console.warn("No se pudieron cargar los secretos.", e);
-        if (alive) setFellBack(true);
       })
       .finally(() => alive && setLoaded(true));
     return () => {
@@ -95,6 +96,7 @@ function useSecrets(store: SecretStore | null) {
       queue.current = queue.current.then(async () => {
         const r = await saveSecret(store, localStorage, name, value);
         if (r.fellBack) setFellBack(true);
+        setDeleteFailed(r.deleteFailed === true);
       });
     }
   }, [store]);
@@ -120,7 +122,7 @@ function useSecrets(store: SecretStore | null) {
     };
   }, [flush]);
 
-  return { values, loaded, fellBack, set, flush };
+  return { values, loaded, fellBack, deleteFailed, set, flush };
 }
 
 /**
@@ -162,6 +164,8 @@ export function useSettings(hasLocalEngine: boolean, secretStore: SecretStore | 
     secretsSecure: secretStore?.secure ?? false,
     /** El almacén seguro falló y algún secreto está en localStorage sin cifrar. */
     secretsFellBack: secrets.fellBack,
+    /** No se pudo borrar un código del almacén seguro: hay que avisar, no darlo por borrado. */
+    secretsDeleteFailed: secrets.deleteFailed,
     geminiConsent: geminiConsentRaw === "1",
     setGeminiConsent: (v: boolean) => setGeminiConsentRaw(v ? "1" : ""),
     saveHistory: saveHistoryRaw !== "0",

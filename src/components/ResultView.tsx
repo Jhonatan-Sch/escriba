@@ -54,11 +54,12 @@ export function ResultView({
   onExport,
   onNew,
 }: Props) {
+  const hasText = output.paragraphs.length > 0;
   return (
     <section className="space-y-4">
       <div className="bg-card max-h-[28rem] min-h-48 overflow-y-auto rounded-2xl border p-6 shadow-sm">
         <div className="space-y-4 text-base leading-relaxed select-text">
-          {output.paragraphs.length > 0 ? (
+          {hasText ? (
             output.paragraphs.map((p, i) => <p key={i}>{p}</p>)
           ) : (
             <p>No se detectó voz en este archivo.</p>
@@ -70,12 +71,12 @@ export function ResultView({
         transcrito en {formatElapsed(output.elapsedSec)} · {describeTranscriber(output.chunks)}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={onCopy}>
+        <Button onClick={onCopy} disabled={!hasText}>
           {copied ? <Check /> : <Copy />} {copied ? "¡Copiado!" : "Copiar"}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" disabled={exporting}>
+            <Button variant="outline" disabled={exporting || !hasText}>
               {exporting ? <Loader2 className="animate-spin" /> : <Save />}
               {exporting ? "Generando…" : "Guardar como…"}
               {!exporting && <ChevronDown />}
@@ -104,7 +105,11 @@ export function ResultView({
           Nueva transcripción
         </Button>
       </div>
-      {actionError && <p className="text-destructive text-sm">{actionError}</p>}
+      {actionError && (
+        <p role="alert" className="text-destructive text-sm">
+          {actionError}
+        </p>
+      )}
     </section>
   );
 }

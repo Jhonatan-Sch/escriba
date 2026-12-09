@@ -16,7 +16,7 @@ export function AccessCodeField({ value, onChange, onBlur, autoFocus }: Props) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="space-y-2">
-      <Label htmlFor="access-code">Código de acceso</Label>
+      <Label htmlFor="access-code">Código de acceso de Groq</Label>
       <div className="flex gap-2">
         <Input
           id="access-code"

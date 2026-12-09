@@ -110,14 +110,16 @@ export function SettingsSheet({
 
         <div className="space-y-8 px-4 pb-8">
           <section className="space-y-3">
-            <h3 className="font-medium">Dónde transcribir</h3>
+            <h3 id="where-title" className="font-medium">
+              Dónde transcribir
+            </h3>
             {!hasLocalEngine && (
               <p className="text-muted-foreground text-sm">
                 La transcripción en tu equipo estará disponible pronto en la versión web; usa la app
                 de escritorio.
               </p>
             )}
-            <div className="space-y-2">
+            <div role="radiogroup" aria-labelledby="where-title" className="space-y-2">
               <ModeOption
                 value="local"
                 current={settings.mode}
@@ -147,7 +149,8 @@ export function SettingsSheet({
             ) : (
               <div className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                 <span className="flex items-center gap-2 font-medium">
-                  <Check className="size-4 text-green-600" aria-hidden /> Modo rápido activo
+                  <Check className="size-4 text-green-700 dark:text-green-400" aria-hidden /> Modo
+                  rápido activo
                 </span>
                 <Button variant="outline" size="sm" onClick={onOpenWizard} disabled={busy}>
                   Cambiar código
@@ -173,7 +176,11 @@ export function SettingsSheet({
                 />
               </div>
             </details>
-            <SecretsNote secure={settings.secretsSecure} fellBack={settings.secretsFellBack} />
+            <SecretsNote
+              secure={settings.secretsSecure}
+              fellBack={settings.secretsFellBack}
+              deleteFailed={settings.secretsDeleteFailed}
+            />
             {showBackupHint && (
               <div
                 role="note"
@@ -182,13 +189,13 @@ export function SettingsSheet({
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <p>
                   Si se agotan los servicios en la nube, no habrá respaldo en tu equipo. Descarga un
-                  modelo para que la transcripción nunca se quede a medias.{" "}
+                  motor para que la transcripción nunca se quede a medias.{" "}
                   <button
                     type="button"
                     className="font-medium underline underline-offset-2"
                     onClick={() => setAdvancedOpen(true)}
                   >
-                    Ver modelos
+                    Ver motores
                   </button>
                 </p>
               </div>

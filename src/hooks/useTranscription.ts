@@ -175,6 +175,8 @@ export function useTranscription(
   const [pending, setPendingState] = useState<ActiveJob | null>(null);
   const pendingRef = useRef<ActiveJob | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  // Se pidió cancelar (y no solo pausar): al detenerse el trabajo se descarta lo guardado.
+  const cancelRequestedRef = useRef(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   // Al reanudar: hace falta volver a elegir el archivo, y por qué.
   const [resumeNeedsFile, setResumeNeedsFile] = useState(false);
@@ -254,16 +256,13 @@ export function useTranscription(
       if (!platform || !canStart || abortRef.current) return;
       const controller = new AbortController();
       abortRef.current = controller;
+      cancelRequestedRef.current = false;
+      // Desde el principio: si se cancela durante "Preparando", se borra el trabajo correcto
+      // (el reanudado) y no uno obsoleto. Un trabajo nuevo recibe su id al abrir el audio.
+      activeIdRef.current = resume?.id ?? null;
       setFile(file);
       setResumeNeedsFile(false);
       setResumeMessage(null);
-      if (!resume && pendingRef.current) {
-        const old = pendingRef.current;
-        setPending(null);
-        await clearActiveJob(platform.storage, old.id).catch((e) =>
-          console.warn("[escriba] no se pudo descartar el trabajo anterior:", e),
-        );
-      }
       setError(null);
       setCancelled(false);
       setActionError(null);
@@ -275,6 +274,8 @@ export function useTranscription(
       let source: Awaited<ReturnType<Platform["openAudio"]>> | null = null;
       // Escrituras del avance, en orden; no se esperan durante la transcripción, solo al terminar.
       let saveQueue: Promise<void> = Promise.resolve();
+      // El trabajo terminó con resultado: si se pidió cancelar justo entonces, manda el resultado.
+      let succeeded = false;
       try {
         try {
           source = await platform.openAudio(file, (f) =>
@@ -286,6 +287,15 @@ export function useTranscription(
         if (controller.signal.aborted) throw new JobAbortedError();
         if (resume && !durationMatches(resume.durationSec, source.durationSec)) {
           throw new ResumeMismatchError();
+        }
+        // El archivo nuevo se abrió bien: ahora sí se descarta el trabajo anterior a medias.
+        // (Si fallara al abrir o se cancelara antes, la tarjeta de reanudar sigue ahí.)
+        if (!resume && pendingRef.current) {
+          const old = pendingRef.current;
+          setPending(null);
+          await clearActiveJob(platform.storage, old.id).catch((e) =>
+            console.warn("[escriba] no se pudo descartar el trabajo anterior:", e),
+          );
         }
         // Trabajo persistido: el de antes al reanudar, o uno nuevo (con la huella del archivo).
         let active: ActiveJob;
@@ -457,12 +467,14 @@ export function useTranscription(
             );
           } catch (e) {
             console.warn("[escriba] no se pudo guardar en el historial:", e);
+            setActionError("No pudimos guardar esta transcripción en Recientes.");
           }
         }
         await clearActiveJob(platform.storage, active.id).catch((e) =>
           console.warn("[escriba] no se pudo borrar el trabajo terminado:", e),
         );
         setPending(null);
+        succeeded = true;
       } catch (e) {
         if (e instanceof JobAbortedError) setCancelled(true);
         else if (e instanceof ResumeMismatchError) {
@@ -489,11 +501,13 @@ export function useTranscription(
           // Liberar es de mejor esfuerzo.
         }
         abortRef.current = null;
-        if (cancelRequestedRef.current) {
-          cancelRequestedRef.current = false;
+        const cancelNow = cancelRequestedRef.current && !succeeded;
+        cancelRequestedRef.current = false;
+        if (cancelNow) {
           // El id del trabajo de esta ejecución (aunque aún no haya terminado ningún trozo).
-          const id = activeIdRef.current ?? pendingRef.current?.id;
-          setPending(null);
+          // Si aún no hay (se canceló preparando un trabajo nuevo), no se toca lo guardado.
+          const id = activeIdRef.current;
+          if (id && pendingRef.current?.id === id) setPending(null);
           // Cancelar es empezar de cero: también se suelta el archivo elegido.
           setFile(null);
           // Ya lo confirmó: se muestra "cancelada" unos segundos y se vuelve solo al inicio.
@@ -594,14 +608,19 @@ export function useTranscription(
   const discardPending = useCallback(async () => {
     const job = pendingRef.current;
     if (!platform || !job || abortRef.current) return;
-    setPending(null);
-    setResumeNeedsFile(false);
-    setResumeMessage(null);
     try {
       await clearActiveJob(platform.storage, job.id);
     } catch (e) {
+      // No se oculta la tarjeta: seguiría en disco y reaparecería al reiniciar.
       console.warn("[escriba] no se pudo descartar el trabajo:", e);
+      setActionError("No pudimos descartar la transcripción guardada. Inténtalo de nuevo.");
+      return;
     }
+    setActionError(null);
+    // Pudo cambiar mientras se borraba (p. ej. se empezó otra): solo se oculta si es la misma.
+    if (pendingRef.current?.id === job.id) setPending(null);
+    setResumeNeedsFile(false);
+    setResumeMessage(null);
   }, [platform, setPending]);
 
   /** Abre una transcripción del historial en la vista de resultado. */
@@ -626,6 +645,7 @@ export function useTranscription(
         setHistory((h) => h.filter((e) => e.id !== id));
       } catch (e) {
         console.warn("[escriba] no se pudo borrar del historial:", e);
+        setActionError("No pudimos borrar esta transcripción.");
       }
     },
     [platform],
@@ -638,6 +658,7 @@ export function useTranscription(
       setHistory([]);
     } catch (e) {
       console.warn("[escriba] no se pudo borrar el historial:", e);
+      setActionError("No pudimos borrar todo el historial.");
       // Recarga lo que haya quedado.
       setHistory(await loadHistory(platform.storage));
     }
@@ -674,7 +695,6 @@ export function useTranscription(
   const pause = useCallback(() => abortRef.current?.abort(), []);
 
   /** Cancela: detiene el trabajo como pausar y, al detenerse, descarta lo guardado. */
-  const cancelRequestedRef = useRef(false);
   const cancel = useCallback(() => {
     if (!abortRef.current) return;
     cancelRequestedRef.current = true;

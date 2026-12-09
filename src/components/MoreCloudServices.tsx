@@ -31,11 +31,23 @@ function useCheck(invalidText: string) {
   const run = async (validate: () => Promise<KeyValidation>) => {
     const id = ++latest.current;
     setCheck({ state: "checking" });
-    const r = await validate();
-    if (id !== latest.current) return;
-    setCheck(
-      r.ok ? { state: "ok" } : { state: "error", message: describeKeyFailure(r, invalidText) },
-    );
+    try {
+      const r = await validate();
+      if (id !== latest.current) return;
+      setCheck(
+        r.ok ? { state: "ok" } : { state: "error", message: describeKeyFailure(r, invalidText) },
+      );
+    } catch {
+      if (id === latest.current) {
+        setCheck({
+          state: "error",
+          message: "No pudimos comprobar el código. Inténtalo de nuevo en un rato.",
+        });
+      }
+    } finally {
+      // Nunca se queda en "Comprobando…" (p. ej. si esta comprobación quedó obsoleta).
+      if (id === latest.current) setCheck((c) => (c.state === "checking" ? { state: "idle" } : c));
+    }
   };
   return { check, reset, run };
 }
@@ -130,8 +142,8 @@ function SecretField({
 
 /** Servicios gratuitos adicionales (Cloudflare y Gemini) que respaldan al principal. */
 export function MoreCloudServices({ settings, hasHttpFetch, httpFetch, defaultOpen }: Props) {
-  const cf = useCheck("Ese token o ese ID de cuenta no funcionan. Revísalos.");
-  const gemini = useCheck("Esa clave no funciona. Comprueba que la copiaste entera.");
+  const cf = useCheck("Ese código de acceso o ese ID de cuenta no funcionan. Revísalos.");
+  const gemini = useCheck("Ese código no funciona. Comprueba que lo copiaste entero.");
   const cfReady =
     settings.cloudflareAccountId.trim() !== "" && settings.cloudflareToken.trim() !== "";
   const geminiReady = settings.geminiApiKey.trim() !== "";
@@ -158,7 +170,7 @@ export function MoreCloudServices({ settings, hasHttpFetch, httpFetch, defaultOp
           )}
           <SecretField
             id="cf-account"
-            label="ID de cuenta"
+            label="ID de cuenta de Cloudflare"
             value={settings.cloudflareAccountId}
             onChange={(v) => {
               cf.reset();
@@ -168,7 +180,7 @@ export function MoreCloudServices({ settings, hasHttpFetch, httpFetch, defaultOp
           />
           <SecretField
             id="cf-token"
-            label="Token"
+            label="Código de acceso (token)"
             value={settings.cloudflareToken}
             onChange={(v) => {
               cf.reset();
@@ -198,7 +210,7 @@ export function MoreCloudServices({ settings, hasHttpFetch, httpFetch, defaultOp
           <h4 className="text-sm font-medium">Gemini (Google)</h4>
           <SecretField
             id="gemini-key"
-            label="Clave"
+            label="Código de acceso de Gemini"
             value={settings.geminiApiKey}
             onChange={(v) => {
               gemini.reset();

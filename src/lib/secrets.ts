@@ -73,7 +73,8 @@ export async function loadSecrets(
     } catch (e) {
       console.warn(`No se pudo leer «${name}» del almacén seguro; se usa el valor local.`, e);
       values[name] = local;
-      fellBack = true;
+      // Solo hay algo sin cifrar si de verdad quedaba un código en localStorage.
+      if (local) fellBack = true;
       continue;
     }
 
@@ -101,14 +102,15 @@ export async function loadSecrets(
 
 /**
  * Guarda un secreto (o lo borra si `value` está vacío). Si el almacén seguro falla, lo deja
- * en localStorage y devuelve `fellBack: true`.
+ * en localStorage y devuelve `fellBack: true`. Si falla al BORRAR, devuelve `deleteFailed: true`:
+ * el código podría seguir en el almacén (y reaparecer al reiniciar), así que no se da por borrado.
  */
 export async function saveSecret(
   store: SecretStore,
   storage: KeyValueStorage,
   name: SecretName,
   value: string,
-): Promise<{ fellBack: boolean }> {
+): Promise<{ fellBack: boolean; deleteFailed?: boolean }> {
   try {
     if (value === "") await store.delete(name);
     else await store.set(name, value);
@@ -116,10 +118,14 @@ export async function saveSecret(
     if (store.secure) removeLocal(storage, name);
     return { fellBack: false };
   } catch (e) {
+    if (value === "") {
+      console.warn(`No se pudo borrar «${name}» del almacén seguro.`, e);
+      removeLocal(storage, name);
+      return { fellBack: false, deleteFailed: true };
+    }
     console.warn(`No se pudo guardar «${name}» en el almacén seguro; se usa localStorage.`, e);
     try {
-      if (value === "") storage.removeItem(legacyKey(name));
-      else storage.setItem(legacyKey(name), value);
+      storage.setItem(legacyKey(name), value);
     } catch {
       // Sin almacenamiento: solo en memoria.
     }

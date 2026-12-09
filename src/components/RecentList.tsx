@@ -22,6 +22,7 @@ export function RecentList({ entries, onOpen, onDelete }: Props) {
           <li key={e.id} className="flex items-center gap-2 pr-2">
             <button
               type="button"
+              aria-label={`Abrir «${e.fileName}»`}
               onClick={() => onOpen(e.id)}
               className="hover:bg-muted/50 min-w-0 flex-1 rounded-2xl px-4 py-3 text-left"
             >

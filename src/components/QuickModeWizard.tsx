@@ -1,5 +1,5 @@
 import { Check, ClipboardPaste, ExternalLink } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatDuration, validateGroqKey } from "@/core";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,6 +50,15 @@ function Body({
   const [manual, setManual] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState(false);
+  // Se pone en false al cerrar el asistente: una comprobación en curso ya no aplica nada.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
   const clipboard = useClipboardOffer(platform?.readClipboardText, "groq", step === "create");
 
   const localSec = hasLocalEngine ? local.estimates[local.activeModel] : undefined;
@@ -62,6 +71,7 @@ function Body({
     setError(null);
     clipboard.clearOffer();
     const result = await validateGroqKey(key);
+    if (!aliveRef.current) return;
     setChecking(false);
     if (!result.ok) {
       setError(describeKeyFailure(result));
@@ -95,7 +105,7 @@ function Body({
         </DialogHeader>
         <p className="text-sm">
           1 h de audio: {localSec !== undefined && <>unos {approx(localSec)} en tu equipo · </>}
-          unos 3–8 min en modo rápido.
+          normalmente menos de 10 min en modo rápido.
         </p>
         <p className="text-muted-foreground text-sm">
           El audio se envía al servicio que elijas para transcribirlo.
@@ -115,15 +125,16 @@ function Body({
       <>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Check className="size-5 text-green-600" aria-hidden /> ¡Modo rápido activado!
+            <Check className="size-5 text-green-700 dark:text-green-400" aria-hidden /> ¡Modo rápido
+            activado!
           </DialogTitle>
           <DialogDescription>Ya puedes transcribir en la nube.</DialogDescription>
         </DialogHeader>
         {hasLocalEngine && (
           <p className="text-muted-foreground text-sm">
             {noLocalModel
-              ? "Te recomendamos descargar el motor de tu equipo (en Ajustes, sección Avanzado): así la transcripción nunca se queda a medias si se acaba la cuota gratuita."
-              : "Si se acaba la cuota gratuita, Escriba seguirá en tu equipo."}
+              ? "Te recomendamos descargar el motor de tu equipo (en Ajustes, sección Avanzado): así la transcripción nunca se queda a medias si se acaba el límite gratuito."
+              : "Si se acaba el límite gratuito, Escriba seguirá en tu equipo."}
           </p>
         )}
         <button
@@ -155,10 +166,21 @@ function Body({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void platform?.openExternal(GROQ_KEYS_URL).catch(() => {})}
+            onClick={() => {
+              setOpenError(false);
+              void platform?.openExternal(GROQ_KEYS_URL).catch(() => {
+                if (aliveRef.current) setOpenError(true);
+              });
+            }}
           >
             <ExternalLink /> Abrir Groq
           </Button>
+          {openError && (
+            <span role="alert" className="text-destructive mt-1 block">
+              No pudimos abrir el navegador. Abre esta dirección:{" "}
+              <span className="font-mono select-all">console.groq.com/keys</span>
+            </span>
+          )}
         </li>
         <li>Inicia sesión (con Google, por ejemplo).</li>
         <li>Pulsa &quot;Create API Key&quot;, ponle cualquier nombre y copia el código.</li>
@@ -182,7 +204,7 @@ function Body({
       )}
 
       <form onSubmit={onSubmit} className="space-y-2">
-        <Label htmlFor="wizard-code">o pégalo aquí</Label>
+        <Label htmlFor="wizard-code">Pega aquí el código de acceso</Label>
         <div className="flex gap-2">
           <Input
             id="wizard-code"
@@ -194,7 +216,7 @@ function Body({
             }}
             autoComplete="off"
             spellCheck={false}
-            disabled={checking}
+            readOnly={checking}
             aria-invalid={error !== null}
             aria-describedby={error ? "wizard-error" : undefined}
           />

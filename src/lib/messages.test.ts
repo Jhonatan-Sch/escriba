@@ -18,6 +18,7 @@ import {
   formatSize,
   overallFraction,
   remainingSeconds,
+  stageAnnouncement,
   stageLabel,
 } from "./messages";
 
@@ -71,8 +72,19 @@ describe("stageLabel / overallFraction", () => {
     expect(
       stageLabel("transcribing", jp({ totalChunks: 1, completedChunks: 0, currentChunk: 0 })),
     ).toBe("Transcribiendo… 0 %");
-    expect(stageLabel("transcribing", jp({ status: "waiting", waitSec: 12 }))).toContain("(12 s)");
+    expect(stageLabel("transcribing", jp({ status: "waiting", waitSec: 12 }))).toBe(
+      "Esperando a que el servicio en la nube esté disponible…",
+    );
     expect(stageLabel("transcribing", jp({ status: "retrying" }))).toBe("Reintentando…");
+  });
+  it("el anuncio para lectores de pantalla no incluye el porcentaje", () => {
+    expect(stageAnnouncement("preparing", null)).toBe("Preparando el audio…");
+    expect(stageAnnouncement("transcribing", null)).toBe("Transcribiendo…");
+    expect(stageAnnouncement("transcribing", jp({ chunkFraction: 0.5 }))).toBe(
+      "Transcribiendo… parte 2 de 4",
+    );
+    expect(stageAnnouncement("transcribing", jp({ totalChunks: 1 }))).toBe("Transcribiendo…");
+    expect(stageAnnouncement("transcribing", jp({ status: "retrying" }))).toBe("Reintentando…");
   });
 });
 
@@ -115,7 +127,7 @@ describe("mensajes del router", () => {
     expect(mk(new AuthError("x", "groq"))).toMatch(/Ajustes/);
     expect(mk(new TransientError("x", "groq"))).toMatch(/En este equipo/);
     expect(mk()).toMatch(/ningún método|No hay/i);
-    expect(mk(new FatalProviderError("x", "groq"))).toMatch(/ninguno de los métodos/);
+    expect(mk(new FatalProviderError("x", "groq"))).toMatch(/ni en la nube ni en tu equipo/);
   });
 
   it("describeRouterEvent usa nombres amables", () => {

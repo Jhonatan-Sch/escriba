@@ -90,6 +90,13 @@ describe("loadSecrets", () => {
     expect(local.get("escriba.cloudflareToken")).toBe("tok");
   });
 
+  it("si el almacén falla al leer y no hay ningún código guardado, no marca aviso", async () => {
+    const { store } = fakeStore({}, { failGet: true });
+    const { storage } = fakeStorage();
+    const r = await loadSecrets(store, storage);
+    expect(r.fellBack).toBe(false);
+  });
+
   it("sin almacén seguro (web) solo lee, sin migrar ni marcar aviso", async () => {
     const { storage, data: local } = fakeStorage({ "escriba.groqApiKey": "gsk_1" });
     const store: SecretStore = {
@@ -131,7 +138,9 @@ describe("saveSecret", () => {
   it("si el almacén falla al vaciar, quita también la copia local", async () => {
     const { store } = fakeStore({}, { failSet: true });
     const { storage, data: local } = fakeStorage({ "escriba.geminiApiKey": "k" });
-    await saveSecret(store, storage, "geminiApiKey", "");
+    const r = await saveSecret(store, storage, "geminiApiKey", "");
     expect(local.has("escriba.geminiApiKey")).toBe(false);
+    // Y lo dice: el código puede seguir en el almacén, no se da por borrado.
+    expect(r).toEqual({ fellBack: false, deleteFailed: true });
   });
 });

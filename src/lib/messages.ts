@@ -40,9 +40,9 @@ export interface ErrorContext {
 export function describeError(e: unknown, ctx: ErrorContext = {}): string {
   if (e instanceof AllProvidersFailedError) {
     const causes = e.causes.map((c) => c.error);
-    const base = "No pudimos completar la transcripción con ninguno de los métodos disponibles.";
+    const base = "No pudimos completar la transcripción ni en la nube ni en tu equipo.";
     if (causes.length === 0) {
-      return "No hay ningún método de transcripción disponible. Añade un código de acceso o descarga el motor de tu equipo en Ajustes.";
+      return "No hay ninguna opción para transcribir ahora. Añade un código de acceso o descarga el motor de tu equipo en Ajustes.";
     }
     if (causes.some((c) => c instanceof AuthError)) {
       return `${base} El código de acceso no es válido: revísalo en Ajustes.`;
@@ -101,7 +101,7 @@ export function describeRouterEvent(e: RouterEvent): string | null {
   if (e.type === "attempt" || e.type === "failed") return null;
   if (e.type === "skipped") {
     if (e.reason === "cooldown") {
-      return `${capitalize(providerLabel(e.providerId))} sigue en su límite gratuito. Usamos otro método.`;
+      return `${capitalize(providerLabel(e.providerId))} sigue en su límite gratuito. Usamos otra opción.`;
     }
     return null;
   }
@@ -144,13 +144,28 @@ export function overallFraction(jp: JobProgress | null): number {
 export function stageLabel(phase: "preparing" | "transcribing", jp: JobProgress | null): string {
   if (phase === "preparing") return "Preparando el audio…";
   if (jp?.status === "waiting") {
-    return `Esperando a que el servicio en la nube esté disponible (${jp.waitSec ?? 0} s)…`;
+    return "Esperando a que el servicio en la nube esté disponible…";
   }
   if (jp?.status === "retrying") return "Reintentando…";
   const pct = `Transcribiendo… ${Math.round(overallFraction(jp) * 100)} %`;
   // Con varias partes se indica cuál va: ayuda a saber qué se conserva al pausar.
   if (jp && jp.totalChunks > 1) return `${pct} · parte ${jp.currentChunk + 1} de ${jp.totalChunks}`;
   return pct;
+}
+
+/**
+ * Etapa para lectores de pantalla: igual que `stageLabel` pero sin el porcentaje, que cambia
+ * a cada rato y resultaría molesto si se anunciara cada vez.
+ */
+export function stageAnnouncement(
+  phase: "preparing" | "transcribing",
+  jp: JobProgress | null,
+): string {
+  if (phase === "preparing" || (jp && jp.status !== "transcribing")) return stageLabel(phase, jp);
+  if (jp && jp.totalChunks > 1) {
+    return `Transcribiendo… parte ${jp.currentChunk + 1} de ${jp.totalChunks}`;
+  }
+  return "Transcribiendo…";
 }
 
 /**

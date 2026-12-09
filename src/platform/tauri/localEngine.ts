@@ -104,7 +104,8 @@ export function getLocalEngineInfo(): Promise<LocalEngineInfo> {
   return invoke<LocalEngineInfo>("local_engine_info");
 }
 
-/** Texto para mostrar: "GPU (NVIDIA GeForce RTX 3050 Laptop GPU)" o "CPU". */
+/** Texto para mostrar: "Usa: tarjeta gráfica (NVIDIA GeForce RTX 3050)" o "Usa: procesador". */
 export function describeLocalEngine(info: LocalEngineInfo): string {
-  return info.backend === "vulkan" ? `GPU (${info.device ?? "Vulkan"})` : "CPU";
+  if (info.backend !== "vulkan") return "Usa: procesador";
+  return info.device ? `Usa: tarjeta gráfica (${info.device})` : "Usa: tarjeta gráfica";
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { formatDuration } from "@/core";
@@ -6,6 +6,10 @@ import { formatDuration } from "@/core";
 interface Props {
   fileName: string;
   stage: string;
+  /** La misma etapa sin el porcentaje, para anunciarla a lectores de pantalla. */
+  stageAnnouncement: string;
+  /** Pausar solo se ofrece cuando guardaría algo útil (ya hay una parte terminada). */
+  canPause: boolean;
   /** 0..1 */
   fraction: number;
   remainingSec: number | null;
@@ -20,6 +24,8 @@ interface Props {
 export function ProgressCard({
   fileName,
   stage,
+  stageAnnouncement,
+  canPause,
   fraction,
   remainingSec,
   notice,
@@ -27,12 +33,24 @@ export function ProgressCard({
   onCancel,
 }: Props) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  // Al volver de la confirmación ("No, seguir") el foco regresa al botón Cancelar.
+  useEffect(() => {
+    if (wasConfirming.current && !confirmingCancel) cancelButton.current?.focus();
+    wasConfirming.current = confirmingCancel;
+  }, [confirmingCancel]);
   return (
     <section className="bg-card space-y-5 rounded-2xl border p-8 text-center shadow-sm">
       <p className="font-medium break-all">{fileName}</p>
       <div className="space-y-3">
-        <p className="text-lg">{stage}</p>
-        <Progress value={Math.round(fraction * 100)} />
+        <p className="text-lg" aria-hidden>
+          {stage}
+        </p>
+        <p className="sr-only" aria-live="polite">
+          {stageAnnouncement}
+        </p>
+        <Progress value={Math.round(fraction * 100)} aria-label="Progreso de la transcripción" />
         {remainingSec !== null && (
           <p className="text-muted-foreground text-sm">
             Tiempo restante: {formatDuration(remainingSec)}
@@ -45,7 +63,7 @@ export function ProgressCard({
         )}
       </div>
       {confirmingCancel ? (
-        <div className="space-y-3" role="alertdialog" aria-label="Confirmar cancelación">
+        <div className="space-y-3" role="group" aria-label="Confirmar cancelación">
           <p className="text-sm">
             ¿Cancelar la transcripción? Se perderá lo transcrito hasta ahora.
           </p>
@@ -61,16 +79,20 @@ export function ProgressCard({
       ) : (
         <div className="space-y-2">
           <div className="flex justify-center gap-2">
-            <Button variant="outline" onClick={onPause}>
-              Pausar
-            </Button>
-            <Button variant="ghost" onClick={() => setConfirmingCancel(true)}>
+            {canPause && (
+              <Button variant="outline" onClick={onPause}>
+                Pausar
+              </Button>
+            )}
+            <Button ref={cancelButton} variant="ghost" onClick={() => setConfirmingCancel(true)}>
               Cancelar
             </Button>
           </div>
-          <p className="text-muted-foreground text-xs">
-            Al pausar se guarda tu avance y podrás continuar más tarde.
-          </p>
+          {canPause && (
+            <p className="text-muted-foreground text-xs">
+              Al pausar se guarda tu avance y podrás continuar más tarde.
+            </p>
+          )}
         </div>
       )}
     </section>

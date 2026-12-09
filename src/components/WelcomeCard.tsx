@@ -28,12 +28,11 @@ export function WelcomeCard({
   return (
     <section className="bg-card space-y-5 rounded-2xl border p-8 text-center shadow-sm">
       <h2 className="text-2xl font-semibold tracking-tight">Te damos la bienvenida</h2>
-      <p className="text-lg">
-        Transcribe audio y video en tu propio equipo, gratis y sin internet.
-      </p>
+      <p className="text-lg">Transcribe audio y video en tu propio equipo, gratis.</p>
       <p className="text-muted-foreground">
         Para empezar, Escriba necesita descargar su motor de transcripción
-        {sizeBytes !== null ? ` (${formatSize(sizeBytes)}, solo una vez)` : " (solo una vez)"}.
+        {sizeBytes !== null ? ` (${formatSize(sizeBytes)}, solo una vez)` : " (solo una vez)"}. Una
+        vez descargado, funciona sin internet.
       </p>
 
       {downloading ? (

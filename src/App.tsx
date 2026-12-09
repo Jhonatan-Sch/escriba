@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
 import { QuickModeWizard } from "@/components/QuickModeWizard";
 import { FileStep } from "@/components/FileStep";
@@ -17,7 +17,7 @@ import { usePlatform } from "@/hooks/usePlatform";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscription } from "@/hooks/useTranscription";
 import { enabledCloud } from "@/lib/cloud";
-import { overallFraction, stageLabel } from "@/lib/messages";
+import { overallFraction, stageAnnouncement, stageLabel } from "@/lib/messages";
 import { formatDuration } from "@/core";
 
 const HINT_DISMISSED_KEY = "escriba.quickModeHintDismissed";
@@ -98,15 +98,31 @@ function App() {
   };
 
   let content;
+  // Pantalla actual: al cambiar, el foco pasa a la nueva (ver más abajo).
+  let screen: string;
   if (loading) {
-    content = null;
+    screen = "loading";
+    content = (
+      <p role="status" className="text-muted-foreground text-center text-sm">
+        Cargando…
+      </p>
+    );
   } else if (t.phase !== "idle") {
+    screen = "progress";
     const phase = t.phase;
     const fraction = phase === "preparing" ? t.prepareProgress : overallFraction(t.jobProgress);
     content = (
       <ProgressCard
         fileName={t.file?.name ?? ""}
         stage={stageLabel(phase, t.jobProgress)}
+        stageAnnouncement={stageAnnouncement(phase, t.jobProgress)}
+        // Pausar solo guarda algo útil si ya terminó una parte y quedan más.
+        canPause={
+          phase === "transcribing" &&
+          t.jobProgress !== null &&
+          t.jobProgress.totalChunks > 1 &&
+          t.jobProgress.completedChunks >= 1
+        }
         fraction={fraction}
         remainingSec={t.remainingSec}
         notice={t.notice}
@@ -115,6 +131,7 @@ function App() {
       />
     );
   } else if (t.output) {
+    screen = "result";
     content = (
       <ResultView
         output={t.output}
@@ -127,6 +144,7 @@ function App() {
       />
     );
   } else if (t.error) {
+    screen = "error";
     content = (
       <MessageCard
         kind="error"
@@ -136,8 +154,10 @@ function App() {
       />
     );
   } else if (t.justCancelled) {
+    screen = "cancelled";
     content = <MessageCard kind="info" message="Transcripción cancelada." />;
   } else if (t.cancelled) {
+    screen = "paused";
     content = (
       <MessageCard
         kind="info"
@@ -147,6 +167,7 @@ function App() {
       />
     );
   } else if (showWelcome) {
+    screen = "welcome";
     content = (
       <WelcomeCard
         sizeBytes={local.activeInfo?.sizeBytes ?? null}
@@ -162,8 +183,14 @@ function App() {
       />
     );
   } else {
+    screen = "home";
     content = (
       <div className="space-y-8">
+        {t.actionError && (
+          <p role="alert" className="text-destructive text-sm">
+            {t.actionError}
+          </p>
+        )}
         {t.pending && (
           <ResumeCard
             job={t.pending}
@@ -202,6 +229,20 @@ function App() {
     );
   }
 
+  // Al cambiar de pantalla el foco pasa a la nueva, salvo en el primer render (cargando) o
+  // con un panel/diálogo abierto, que ya tiene su propio foco.
+  const screenRef = useRef<HTMLDivElement>(null);
+  const prevScreen = useRef(screen);
+  const overlayOpen = settingsOpen || wizardOpen;
+  useEffect(() => {
+    const prev = prevScreen.current;
+    prevScreen.current = screen;
+    if (prev !== screen && prev !== "loading" && screen !== "loading" && !overlayOpen) {
+      screenRef.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-8 p-6">
       <header className="flex items-center justify-between">
@@ -216,7 +257,13 @@ function App() {
         </Button>
       </header>
 
-      <div className="flex flex-1 flex-col justify-center pb-12">{content}</div>
+      <div
+        ref={screenRef}
+        tabIndex={-1}
+        className="flex flex-1 flex-col justify-center pb-12 focus:outline-none"
+      >
+        {content}
+      </div>
 
       <SettingsSheet
         open={settingsOpen}
