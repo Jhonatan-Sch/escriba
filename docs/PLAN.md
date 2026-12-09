@@ -5,8 +5,9 @@
 > Transcripción local por defecto (whisper.cpp + GPU Vulkan) y modo rápido en la nube con respaldo
 > automático (Groq → Cloudflare → Gemini → motor local); claves en el llavero del sistema;
 > pausar/reanudar e historial; exportación TXT, DOCX, PDF, SRT y VTT.
-> Pendientes: Puter (decidir), variantes de CPU sin AVX2, firma de código gratuita, probar nota de
-> voz .opus de WhatsApp. Siguiente: Fase 5 (pendiente de aprobación).
+> Pendientes: variantes de CPU sin AVX2, firma de código gratuita, probar nota de voz .opus de
+> WhatsApp (Puter descartado el 2026-12-09). En curso: Fase 4.5 → v0.1.1 (sección 11). Fase 5
+> (Android) pendiente de aprobación.
 
 ## 1. Visión
 
@@ -134,6 +135,10 @@ para transcribir.
    cuota gratuita y el coste por hora no se publican; máx. 10 MiB por petición y tiempos solo por
    palabra (con Gemini). Revisar al hacer el asistente de "Modo rápido" y preguntar a Puter.
    Fuentes: docs.puter.com/AI/speech2txt, docs.puter.com/Auth/signIn, puter.com/terms, puter.com/privacy.
+
+   **Descartado (2026-12-09)**: términos que prohíben su uso en apps de terceros, privacidad sin
+   cobertura de IA, inicio de sesión no probado en WebView2 y coste no publicado. Solo se
+   revisaría si cambian sus términos.
 4. **OpenRouter (OAuth PKCE)**, más adelante: login de un clic para quien prefiera pagar
    céntimos por máxima calidad.
 
@@ -197,3 +202,16 @@ Política del router:
 | 4e | **Instalador de Windows** generado en GitHub Actions al publicar una versión (v0.1.0); decidir sobre la firma de código |
 
 **Nota 4e (decidido):** v0.1.0 se publica **sin firma de código**; la firma gratuita para código abierto se pedirá más adelante (de ahí el aviso de SmartScreen, explicado en el README). Instalador **NSIS por usuario** (`installMode: currentUser`, sin administrador; WebView2 con `downloadBootstrapper`). El workflow `.github/workflows/release.yml` se dispara al subir una etiqueta `v*` y crea una **release en borrador** con el instalador, para revisarla antes de publicarla. Lección del primer borrador: el instalador de CI se cerraba al arrancar (0xc000001d, instrucción ilegal) porque whisper.cpp se compilaba con `-march=native` del servidor (AVX-512). Arreglo: `GGML_NATIVE=OFF` en `src-tauri/.cargo/config.toml` (base AVX2). Mejora futura: variantes de CPU elegidas al arrancar (`GGML_BACKEND_DL` + `GGML_CPU_ALL_VARIANTS`) para procesadores sin AVX2. Segunda lección: el exe dependía de `MSVCP140.dll` (Visual C++ Redistributable, ausente en un Windows recién instalado); se enlaza estática la biblioteca de C/C++ (`crt-static` + `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` con la política CMP0091). `vulkan-1.dll` ya era de carga diferida (`vulkan_guard.rs`). **v0.1.0 publicada el 2026-12-08.**
+
+## 11. Fase 4.5 (aprobada 2026-12-09) → v0.1.1
+
+| Paso | Contenido |
+| --- | --- |
+| 4.5a | **Preparación para la firma**: PRIVACY.md, SECURITY.md, CODE_OF_CONDUCT.md, CHANGELOG.md y política de firma en el README. Solicitar firma gratuita a **SignPath Foundation**. Plan B: **Certum** (≈ 49 €/año). **Azure Artifact Signing** descartado: no está disponible para particulares fuera de EE. UU. y Canadá |
+| 4.5b | **Captura de pantalla** en el README (`docs/screenshot.png`) |
+| 4.5c | **Procesadores sin AVX2**: investigar el coste de (1) el mínimo, que la app arranque y funcione solo en modo nube, y (2) el completo, variantes de CPU (`GGML_BACKEND_DL` + `GGML_CPU_ALL_VARIANTS`) |
+| 4.5d | **Probar una nota de voz .opus de WhatsApp** |
+| 4.5e | **Publicar v0.1.1** |
+
+**Nota:** ninguna firma elimina el aviso de SmartScreen al instante; la reputación se acumula con
+el tiempo ([fuente](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).

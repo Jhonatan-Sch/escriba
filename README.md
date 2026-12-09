@@ -79,7 +79,8 @@ servicio que lo procesa y se rige por sus condiciones. En el plan gratuito de Ge
 usar los datos para mejorar sus modelos, por eso Escriba te pide aceptar el aviso antes de activarlo.
 
 **Trae tu propia clave:** Escriba no tiene servidor propio. Tus códigos van directamente de tu
-equipo al servicio que elijas, y las cuotas gratuitas son las tuyas.
+equipo al servicio que elijas, y las cuotas gratuitas son las tuyas. Más detalle en la
+[política de privacidad](PRIVACY.md).
 
 ## Preguntas frecuentes
 
@@ -87,13 +88,15 @@ equipo al servicio que elijas, y las cuotas gratuitas son las tuyas.
 servicio, que tienen límites y pueden cambiar.
 
 **¿Mis audios salen de mi equipo?** No en modo local. En modo rápido sí: se envían al servicio en
-la nube que lo procese.
+la nube que lo procese. Escriba no tiene telemetría ni analíticas; todo está explicado en la
+[política de privacidad](PRIVACY.md).
 
 **¿Dónde se guardan mis códigos de acceso?** En el Administrador de credenciales de Windows, no en
 un archivo de texto de la app.
 
 **¿Por qué Windows muestra un aviso (SmartScreen)?** Porque la app aún no tiene firma digital. Mira
-la explicación en [Descargar e instalar](#descargar-e-instalar).
+la explicación en [Descargar e instalar](#descargar-e-instalar) y la
+[política de firma de código](#política-de-firma-de-código).
 
 **¿Y macOS, Linux o Android?** Están en la [hoja de ruta](docs/PLAN.md), todavía sin fecha.
 
@@ -167,6 +170,24 @@ Detalle en [docs/PLAN.md](docs/PLAN.md#6-hoja-de-ruta).
 
 Los issues y pull requests son bienvenidos. Antes de enviar cambios, ejecuta `pnpm lint`,
 `pnpm typecheck` y `pnpm test`. Si vas a hacer algo grande, abre antes un issue para comentarlo.
+
+Al participar aceptas el [Código de conducta](CODE_OF_CONDUCT.md). Para reportar una
+vulnerabilidad de forma privada, mira [SECURITY.md](SECURITY.md). Los cambios de cada versión
+están en el [registro de cambios](CHANGELOG.md).
+
+## Política de firma de código
+
+- **Compilación:** las versiones de Windows se compilan exclusivamente en GitHub Actions, a partir
+  del código de este repositorio ([release.yml](.github/workflows/release.yml)), en los
+  _runners_ de GitHub y sin pasos manuales. Cada instalador se puede rastrear hasta su commit.
+- **Roles:** autor y _committer_, revisor y aprobador de las versiones:
+  [Jhonatan-Sch](https://github.com/Jhonatan-Sch). Hoy es un proyecto de una sola persona.
+- **Estado:** la v0.1.0 **no está firmada**. Está previsto solicitar firma de código gratuita a la
+  [SignPath Foundation](https://signpath.org). Si se aprueba, aquí figurará: "Firma de código
+  gratuita proporcionada por SignPath.io, certificado de SignPath Foundation". Hasta entonces, no
+  se debe dar por hecha.
+- **Privacidad:** la app no recopila datos ni tiene telemetría; los detalles, en la
+  [política de privacidad](PRIVACY.md).
 
 ## Licencia y créditos
 
