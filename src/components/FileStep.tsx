@@ -109,7 +109,7 @@ export function FileStep({
           ) : confirmingDiscard ? (
             <div className="space-y-3">
               <p className="text-sm">Se descartará la transcripción a medias. ¿Quieres seguir?</p>
-              <div className="flex justify-center gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button size="lg" onClick={onConfirmStart}>
                   Descartar y transcribir
                 </Button>
@@ -129,7 +129,7 @@ export function FileStep({
                 Este audio tardará unos {quickModeHint} en tu equipo. Con el modo rápido, unos
                 minutos.
               </p>
-              <div className="flex justify-center gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button size="sm" variant="outline" onClick={onConfigureQuickMode}>
                   Configurar modo rápido
                 </Button>
@@ -152,7 +152,7 @@ export function FileStep({
       )}
 
       <div className="text-muted-foreground flex flex-col items-center gap-2 text-sm">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <label htmlFor="language">Idioma:</label>
           <Select value={language} onValueChange={onLanguageChange}>
             <SelectTrigger id="language" size="sm" className="w-64">

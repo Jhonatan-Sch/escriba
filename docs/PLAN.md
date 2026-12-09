@@ -194,3 +194,5 @@ Política del router:
 | 4c | **Asistente "Modo rápido"**: estimación según el equipo, guía paso a paso, detección de la clave en el portapapeles y validación inmediata sin gastar cuota. Revisar Puter si han cambiado sus términos |
 | 4d | **Pulido**: textos, estados vacíos, errores, accesibilidad, modo oscuro; revisión de código |
 | 4e | **Instalador de Windows** generado en GitHub Actions al publicar una versión (v0.1.0); decidir sobre la firma de código |
+
+**Nota 4e (decidido):** v0.1.0 se publica **sin firma de código**; la firma gratuita para código abierto se pedirá más adelante (de ahí el aviso de SmartScreen, explicado en el README). Instalador **NSIS por usuario** (`installMode: currentUser`, sin administrador; WebView2 con `downloadBootstrapper`). El workflow `.github/workflows/release.yml` se dispara al subir una etiqueta `v*` y crea una **release en borrador** con el instalador, para revisarla antes de publicarla. Pendiente: probar el workflow con la primera etiqueta.

@@ -39,7 +39,7 @@ export function ModelList({ local, onChoose, disabled }: Props) {
                     onChange={() => onChoose(m.id)}
                     disabled={disabled}
                   />
-                  <div className="flex-1 text-sm">
+                  <div className="min-w-0 flex-1 text-sm">
                     <div>
                       {m.label}{" "}
                       <span className="text-muted-foreground">({formatSize(m.sizeBytes)})</span>

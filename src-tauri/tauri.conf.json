@@ -14,7 +14,10 @@
       {
         "title": "Escriba",
         "width": 1000,
-        "height": 700
+        "height": 700,
+        "minWidth": 480,
+        "minHeight": 560,
+        "center": true
       }
     ],
     "security": {
@@ -23,13 +26,26 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "Escriba contributors",
+    "copyright": "Copyright © 2026 Escriba contributors. Apache License 2.0",
+    "homepage": "https://github.com/Jhonatan-Sch/escriba",
+    "category": "Productivity",
+    "shortDescription": "Transcribe audio y video a texto",
+    "longDescription": "Escriba transcribe audio y video a texto (TXT, DOCX, PDF, SRT, VTT) con modelos de IA gratuitos en la nube y un modelo local, con cambio automático entre proveedores.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"]
+      }
+    }
   }
 }

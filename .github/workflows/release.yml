@@ -1,0 +1,62 @@
+name: Release
+
+# Genera el instalador de Windows y crea una release en BORRADOR.
+# Se dispara al subir una etiqueta v* (p. ej. v0.1.0) o a mano desde la pestaña Actions.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      # Mismo entorno que el job tauri-windows de ci.yml: whisper.cpp con Vulkan genera rutas
+      # de más de 250 caracteres, así que se compila en una carpeta corta y con Ninja.
+      CARGO_TARGET_DIR: C:\t
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> C:\t
+      - run: pnpm install --frozen-lockfile
+      # Ninja viene dentro de Visual Studio en el runner; lo añadimos al PATH.
+      - name: Añadir Ninja al PATH
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $ninja = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja"
+          if (-not (Test-Path "$ninja\ninja.exe")) { throw "No se encontró ninja.exe en $ninja" }
+          $ninja | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      # whisper-rs necesita libclang (bindgen); windows-latest trae LLVM y CMake.
+      - name: Configurar LIBCLANG_PATH
+        run: echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      # whisper.cpp con Vulkan necesita el SDK solo al compilar (glslc y cabeceras).
+      - name: Instalar Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: 1.4.363.0
+          cache: true
+      - name: Compilar instalador y crear release en borrador
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # En workflow_dispatch no hay etiqueta: se usa la versión de tauri.conf.json.
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: "Escriba v__VERSION__"
+          releaseBody: |
+            Instalador de Escriba para Windows 10/11 (64 bits).
+
+            Descarga el archivo `.exe` de más abajo y ejecútalo. Esta versión aún no está firmada, así que Windows puede mostrar un aviso de SmartScreen: en el README se explica cómo continuar con seguridad: https://github.com/Jhonatan-Sch/escriba#descargar-e-instalar
+          releaseDraft: true
+          prerelease: false

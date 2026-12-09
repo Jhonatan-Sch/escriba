@@ -110,7 +110,7 @@ function Body({
         <p className="text-muted-foreground text-sm">
           El audio se envía al servicio que elijas para transcribirlo.
         </p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             Ahora no
           </Button>
@@ -192,7 +192,7 @@ function Body({
           <p>
             Hemos encontrado un código en el portapapeles ({maskKey(clipboard.offer)}). ¿Usarlo?
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={checking} onClick={() => void check(clipboard.offer ?? "")}>
               Usar
             </Button>
@@ -242,7 +242,7 @@ function Body({
         <p className="text-muted-foreground text-sm" role="status">
           {checking ? "Comprobando…" : ""}
         </p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

@@ -4,8 +4,30 @@ App de código abierto para transcribir audio y video a texto (TXT, DOCX, PDF, S
 modelos de IA gratuitos en la nube y un modelo local, con fallback automático entre proveedores.
 Sin servidor propio: "trae tu propia clave".
 
-> **Estado:** desarrollo temprano (Fase 0, esqueleto). Todavía no transcribe nada.
+> **Estado:** versión 0.1.0 en preparación (MVP). Transcribe audio y video con un modelo local
+> (whisper.cpp, con GPU si hay Vulkan) o en la nube, y exporta a TXT, DOCX, PDF, SRT y VTT.
 > El plan completo está en [docs/PLAN.md](docs/PLAN.md).
+
+## Descargar e instalar
+
+Solo para Windows por ahora. No necesitas saber programar.
+
+1. Entra en la página de versiones: <https://github.com/Jhonatan-Sch/escriba/releases>.
+2. En la versión más reciente, abre "Assets" y descarga el archivo que termina en `.exe`.
+3. Haz doble clic en el archivo descargado y sigue el asistente. Se instala solo para tu usuario
+   y no pide permisos de administrador.
+
+**Requisitos:** Windows 10 u 11 de 64 bits. Escriba usa WebView2, que ya viene con Windows 11 y
+con casi todos los Windows 10 actualizados; si falta, el instalador lo descarga e instala solo
+(necesita conexión a internet en ese momento).
+
+**Aviso de SmartScreen.** Al abrir el instalador, Windows puede mostrar "Windows protegió su PC".
+Es normal: la app todavía no está firmada digitalmente (la firma de código es un trámite de pago
+o con requisitos que se hará más adelante), y Windows desconfía de todo programa poco conocido y
+sin firma. Para continuar: pulsa **Más información** y luego **Ejecutar de todos modos**.
+
+Escriba es de código abierto: el instalador se compila en GitHub Actions a partir del código
+público de este repositorio, así que puedes revisar qué contiene.
 
 ## Stack
 

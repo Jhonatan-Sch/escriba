@@ -147,7 +147,7 @@ export function SettingsSheet({
                 <Zap /> Activar el modo rápido (guiado)
               </Button>
             ) : (
-              <div className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                 <span className="flex items-center gap-2 font-medium">
                   <Check className="size-4 text-green-700 dark:text-green-400" aria-hidden /> Modo
                   rápido activo
@@ -220,7 +220,7 @@ export function SettingsSheet({
                 <p className="text-sm">
                   Se borrarán las {historyCount} transcripciones guardadas. ¿Seguro?
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="destructive"
                     size="sm"

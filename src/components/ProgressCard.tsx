@@ -67,7 +67,7 @@ export function ProgressCard({
           <p className="text-sm">
             ¿Cancelar la transcripción? Se perderá lo transcrito hasta ahora.
           </p>
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <Button variant="destructive" onClick={onCancel}>
               Sí, cancelar
             </Button>
@@ -78,7 +78,7 @@ export function ProgressCard({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {canPause && (
               <Button variant="outline" onClick={onPause}>
                 Pausar
