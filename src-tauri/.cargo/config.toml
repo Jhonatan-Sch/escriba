@@ -4,3 +4,8 @@
 # generador por defecto de Visual Studio (MSBuild) eso falla en Windows. Ninja no tiene ese
 # problema. Ninja viene con las Build Tools de Visual Studio y con los runners de GitHub.
 CMAKE_GENERATOR = "Ninja"
+# whisper.cpp se compila por defecto "a medida" del procesador que compila (-march=native). En
+# GitHub Actions eso mete instrucciones del servidor (p. ej. AVX-512) y el instalador se cierra al
+# arrancar en equipos sin ellas (0xc000001d, instrucción ilegal). Con OFF se usa una base común
+# (AVX2/FMA/F16C, procesadores de 2013 en adelante), igual en local y en CI.
+GGML_NATIVE = "OFF"
