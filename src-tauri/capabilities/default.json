@@ -8,6 +8,15 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
+    "clipboard-manager:allow-read-text",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://console.groq.com/*" },
+        { "url": "https://dash.cloudflare.com/*" },
+        { "url": "https://aistudio.google.com/*" }
+      ]
+    },
     {
       "identifier": "http:default",
       "allow": [

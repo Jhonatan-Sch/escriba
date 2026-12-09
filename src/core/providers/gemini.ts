@@ -1,4 +1,5 @@
 import { AuthError, FatalProviderError, RateLimitError, TransientError } from "../errors";
+import { checkCredential, type KeyValidation } from "./validation";
 import type { Provider, Segment, TranscriptionResult } from "../types";
 import { bytesToBase64 } from "./base64";
 
@@ -286,4 +287,21 @@ export function createGeminiProvider({
       }
     },
   };
+}
+
+/**
+ * Comprueba una clave de Gemini pidiendo un modelo de la lista: no gasta cuota de
+ * transcripción. Una clave inválida llega como 400 ("API key not valid") o 401/403.
+ */
+export function validateGemini(
+  apiKey: string,
+  fetchFn: typeof fetch = (...args) => fetch(...args),
+): Promise<KeyValidation> {
+  return checkCredential(
+    fetchFn,
+    `${BASE}/v1beta/models?pageSize=1`,
+    { "x-goog-api-key": apiKey.trim() },
+    (status, body) =>
+      status === 401 || status === 403 || (status === 400 && /api key|API_KEY_INVALID/i.test(body)),
+  );
 }

@@ -66,6 +66,11 @@ const webSecrets: SecretStore = {
 export const webPlatform: Platform = {
   secrets: webSecrets,
   storage: idbStorage,
+  // El navegador puede pedir permiso al usuario; si falla, quien llama lo ignora.
+  readClipboardText: () => navigator.clipboard.readText(),
+  async openExternal(url) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
 
   async fingerprintOf(file): Promise<Fingerprint | null> {
     // En el navegador siempre hay un File; una ruta no tiene sentido aquí.

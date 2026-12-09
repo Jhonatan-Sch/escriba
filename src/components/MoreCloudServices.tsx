@@ -1,14 +1,77 @@
-import { useState, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { Check, Eye, EyeOff } from "lucide-react";
+import { validateCloudflare, validateGemini, type KeyValidation } from "@/core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Settings } from "@/hooks/useSettings";
+import { describeKeyFailure } from "@/lib/messages";
 
 interface Props {
   settings: Settings;
   /** Cloudflare solo funciona si la plataforma tiene un `fetch` sin CORS (escritorio). */
   hasHttpFetch: boolean;
+  /** `fetch` sin CORS de la plataforma (escritorio), para comprobar Cloudflare y Gemini. */
+  httpFetch?: typeof fetch;
+  /** Mostrar la sección desplegada al montarse (llegada desde el asistente). */
+  defaultOpen?: boolean;
+}
+
+type Check = { state: "idle" | "checking" | "ok" } | { state: "error"; message: string };
+
+/** Comprobación de un código: estado, y `run` que lo valida contra el servicio. */
+function useCheck(invalidText: string) {
+  const [check, setCheck] = useState<Check>({ state: "idle" });
+  // Solo cuenta la última comprobación: una respuesta tardía no pisa a una más nueva.
+  const latest = useRef(0);
+  const reset = () => {
+    latest.current++;
+    setCheck({ state: "idle" });
+  };
+  const run = async (validate: () => Promise<KeyValidation>) => {
+    const id = ++latest.current;
+    setCheck({ state: "checking" });
+    const r = await validate();
+    if (id !== latest.current) return;
+    setCheck(
+      r.ok ? { state: "ok" } : { state: "error", message: describeKeyFailure(r, invalidText) },
+    );
+  };
+  return { check, reset, run };
+}
+
+/** Resultado de la comprobación junto al campo: ✓ o el error, y un botón para repetirla. */
+function CheckLine({
+  check,
+  disabled,
+  onCheck,
+}: {
+  check: Check;
+  disabled: boolean;
+  onCheck: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={disabled || check.state === "checking"}
+        onClick={onCheck}
+      >
+        Comprobar
+      </Button>
+      <p role="status" className="text-xs">
+        {check.state === "checking" && <span className="text-muted-foreground">Comprobando…</span>}
+        {check.state === "ok" && (
+          <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
+            <Check className="size-3.5" aria-hidden /> Código correcto
+          </span>
+        )}
+        {check.state === "error" && <span className="text-destructive">{check.message}</span>}
+      </p>
+    </div>
+  );
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
@@ -66,9 +129,19 @@ function SecretField({
 }
 
 /** Servicios gratuitos adicionales (Cloudflare y Gemini) que respaldan al principal. */
-export function MoreCloudServices({ settings, hasHttpFetch }: Props) {
+export function MoreCloudServices({ settings, hasHttpFetch, httpFetch, defaultOpen }: Props) {
+  const cf = useCheck("Ese token o ese ID de cuenta no funcionan. Revísalos.");
+  const gemini = useCheck("Esa clave no funciona. Comprueba que la copiaste entera.");
+  const cfReady =
+    settings.cloudflareAccountId.trim() !== "" && settings.cloudflareToken.trim() !== "";
+  const geminiReady = settings.geminiApiKey.trim() !== "";
+  const checkCloudflare = () =>
+    cf.run(() =>
+      validateCloudflare(settings.cloudflareAccountId, settings.cloudflareToken, httpFetch),
+    );
+  const checkGemini = () => gemini.run(() => validateGemini(settings.geminiApiKey, httpFetch));
   return (
-    <details className="space-y-3">
+    <details className="space-y-3" open={defaultOpen || undefined}>
       <summary className="cursor-pointer text-sm font-medium">
         Más servicios en la nube (opcional)
       </summary>
@@ -87,16 +160,30 @@ export function MoreCloudServices({ settings, hasHttpFetch }: Props) {
             id="cf-account"
             label="ID de cuenta"
             value={settings.cloudflareAccountId}
-            onChange={settings.setCloudflareAccountId}
+            onChange={(v) => {
+              cf.reset();
+              settings.setCloudflareAccountId(v);
+            }}
             disabled={!hasHttpFetch}
           />
           <SecretField
             id="cf-token"
             label="Token"
             value={settings.cloudflareToken}
-            onChange={settings.setCloudflareToken}
-            onBlur={settings.flushSecrets}
+            onChange={(v) => {
+              cf.reset();
+              settings.setCloudflareToken(v);
+            }}
+            onBlur={() => {
+              settings.flushSecrets();
+              if (cfReady && cf.check.state === "idle") void checkCloudflare();
+            }}
             disabled={!hasHttpFetch}
+          />
+          <CheckLine
+            check={cf.check}
+            disabled={!hasHttpFetch || !cfReady}
+            onCheck={() => void checkCloudflare()}
           />
           <p className="text-muted-foreground text-xs">
             Gratis en{" "}
@@ -113,8 +200,19 @@ export function MoreCloudServices({ settings, hasHttpFetch }: Props) {
             id="gemini-key"
             label="Clave"
             value={settings.geminiApiKey}
-            onChange={settings.setGeminiApiKey}
-            onBlur={settings.flushSecrets}
+            onChange={(v) => {
+              gemini.reset();
+              settings.setGeminiApiKey(v);
+            }}
+            onBlur={() => {
+              settings.flushSecrets();
+              if (geminiReady && gemini.check.state === "idle") void checkGemini();
+            }}
+          />
+          <CheckLine
+            check={gemini.check}
+            disabled={!geminiReady}
+            onCheck={() => void checkGemini()}
           />
           <label className="flex items-start gap-2 text-sm">
             <input

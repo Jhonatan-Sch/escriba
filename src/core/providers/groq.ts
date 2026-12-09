@@ -1,4 +1,5 @@
 import { AuthError, FatalProviderError, RateLimitError, TransientError } from "../errors";
+import { checkCredential, type KeyValidation } from "./validation";
 import type { Provider, Segment, TranscriptionResult } from "../types";
 
 const ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions";
@@ -80,4 +81,20 @@ export function createGroqProvider({
       return { segments, language: data.language, provider: ID };
     },
   };
+}
+
+/**
+ * Comprueba un código de Groq listando los modelos: no gasta cuota de transcripción.
+ * `fetchFn` es inyectable para las pruebas.
+ */
+export function validateGroqKey(
+  apiKey: string,
+  fetchFn: typeof fetch = (...args) => fetch(...args),
+): Promise<KeyValidation> {
+  return checkCredential(
+    fetchFn,
+    "https://api.groq.com/openai/v1/models",
+    { Authorization: `Bearer ${apiKey.trim()}` },
+    (status) => status === 401 || status === 403,
+  );
 }

@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert, Zap } from "lucide-react";
 import { useState } from "react";
 import { AccessCodeField } from "@/components/AccessCodeField";
 import { ModelList } from "@/components/ModelList";
@@ -31,6 +31,12 @@ interface Props {
   /** Transcripciones guardadas en el historial. */
   historyCount: number;
   onClearHistory: () => void;
+  /** `fetch` sin CORS de la plataforma (escritorio), para comprobar códigos. */
+  httpFetch?: typeof fetch;
+  /** Abre el asistente guiado del modo rápido. */
+  onOpenWizard: () => void;
+  /** Llegada desde el asistente: mostrar desplegados los servicios adicionales. */
+  openMoreServices: boolean;
 }
 
 function ModeOption({
@@ -78,6 +84,9 @@ export function SettingsSheet({
   focusCloud,
   historyCount,
   onClearHistory,
+  httpFetch,
+  onOpenWizard,
+  openMoreServices,
 }: Props) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -131,13 +140,39 @@ export function SettingsSheet({
             <p className="text-muted-foreground text-sm">
               Usa un servicio gratuito en la nube. Tus audios se envían a ese servicio.
             </p>
-            <AccessCodeField
-              value={settings.apiKey}
-              onChange={settings.setApiKey}
-              onBlur={settings.flushSecrets}
-              autoFocus={focusCloud}
-            />
-            <MoreCloudServices settings={settings} hasHttpFetch={hasHttpFetch} />
+            {settings.apiKey.trim() === "" ? (
+              <Button className="w-full" onClick={onOpenWizard} disabled={busy}>
+                <Zap /> Activar el modo rápido (guiado)
+              </Button>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+                <span className="flex items-center gap-2 font-medium">
+                  <Check className="size-4 text-green-600" aria-hidden /> Modo rápido activo
+                </span>
+                <Button variant="outline" size="sm" onClick={onOpenWizard} disabled={busy}>
+                  Cambiar código
+                </Button>
+              </div>
+            )}
+            <details className="space-y-3" open={focusCloud || openMoreServices || undefined}>
+              <summary className="cursor-pointer text-sm font-medium">
+                Introducir códigos manualmente
+              </summary>
+              <div className="space-y-4 pt-3">
+                <AccessCodeField
+                  value={settings.apiKey}
+                  onChange={settings.setApiKey}
+                  onBlur={settings.flushSecrets}
+                  autoFocus={focusCloud}
+                />
+                <MoreCloudServices
+                  settings={settings}
+                  hasHttpFetch={hasHttpFetch}
+                  httpFetch={httpFetch}
+                  defaultOpen={openMoreServices}
+                />
+              </div>
+            </details>
             <SecretsNote secure={settings.secretsSecure} fellBack={settings.secretsFellBack} />
             {showBackupHint && (
               <div

@@ -5,6 +5,7 @@ import {
   RateLimitError,
   TransientError,
   type JobProgress,
+  type KeyValidation,
   type RouterEvent,
 } from "@/core";
 
@@ -189,4 +190,21 @@ export function formatElapsed(sec: number): string {
 export function formatSize(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+}
+
+/** Mensaje sencillo para cada motivo de fallo al comprobar un código de acceso. */
+export function describeKeyFailure(
+  r: Extract<KeyValidation, { ok: false }>,
+  invalidText = "Ese código no funciona. Comprueba que lo copiaste entero.",
+): string {
+  switch (r.reason) {
+    case "invalid":
+      return invalidText;
+    case "network":
+      return "No hay conexión. Inténtalo de nuevo.";
+    case "rate-limit":
+      return "El servicio está recibiendo demasiadas peticiones. Espera un momento e inténtalo de nuevo.";
+    default:
+      return "No pudimos comprobar el código. Inténtalo de nuevo en un rato.";
+  }
 }

@@ -43,6 +43,14 @@ export interface Platform {
    * desde el navegador (Cloudflare) dependen de él.
    */
   httpFetch?: typeof fetch;
+  /**
+   * Lee el texto del portapapeles. Existe solo donde se puede (escritorio, y navegador con
+   * permiso). Quien la use debe llamarla únicamente por una acción del usuario o al volver a
+   * la ventana en un paso que lo pide; nunca en segundo plano.
+   */
+  readClipboardText?: () => Promise<string>;
+  /** Abre una dirección https en el navegador del sistema. */
+  openExternal(url: string): Promise<void>;
   /** Almacén de secretos (claves de los servicios en la nube). */
   secrets: SecretStore;
   /** Almacén de trabajos en curso e historial (archivos JSON en escritorio, IndexedDB en web). */

@@ -1,4 +1,5 @@
 import { AuthError, FatalProviderError, RateLimitError, TransientError } from "../errors";
+import { checkCredential, type KeyValidation } from "./validation";
 import type { Provider, Segment, TranscriptionResult } from "../types";
 import { bytesToBase64 } from "./base64";
 
@@ -122,4 +123,28 @@ export function createCloudflareProvider({
       return { segments, language: r.transcription_info?.language, provider: ID };
     },
   };
+}
+
+/**
+ * Comprueba a la vez el token y el ID de cuenta de Cloudflare buscando un modelo de Workers
+ * AI (`GET /accounts/{id}/ai/models/search?per_page=1`): no ejecuta ningún modelo ni gasta
+ * Neurons. El token que crea el botón "Create a Workers AI API Token" tiene el permiso de
+ * lectura de Workers AI que este endpoint exige. Un ID de cuenta ajeno o mal escrito
+ * responde 404 (o 403), y un token incorrecto 401/403. Fuente:
+ * https://developers.cloudflare.com/api/resources/ai/subresources/models/methods/list/
+ */
+export function validateCloudflare(
+  accountId: string,
+  apiToken: string,
+  fetchFn: typeof fetch = (...args) => fetch(...args),
+): Promise<KeyValidation> {
+  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+    accountId.trim(),
+  )}/ai/models/search?per_page=1`;
+  return checkCredential(
+    fetchFn,
+    url,
+    { Authorization: `Bearer ${apiToken.trim()}` },
+    (status) => status === 401 || status === 403 || status === 404,
+  );
 }

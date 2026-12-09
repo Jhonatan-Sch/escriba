@@ -29,6 +29,10 @@ interface Props {
   onStart: () => void;
   onLanguageChange: (code: string) => void;
   onOpenCloudSettings: () => void;
+  /** Texto de la estimación local ("12 min") si conviene sugerir el modo rápido; si no, null. */
+  quickModeHint: string | null;
+  onConfigureQuickMode: () => void;
+  onDismissQuickModeHint: () => void;
 }
 
 /** Listo para usar: zona de arrastrar y soltar, o archivo elegido con el botón Transcribir. */
@@ -46,6 +50,9 @@ export function FileStep({
   onStart,
   onLanguageChange,
   onOpenCloudSettings,
+  quickModeHint,
+  onConfigureQuickMode,
+  onDismissQuickModeHint,
 }: Props) {
   return (
     <div className="space-y-6">
@@ -102,6 +109,22 @@ export function FileStep({
             <Button size="lg" className="h-12 px-10 text-base" onClick={onStart}>
               Transcribir
             </Button>
+          )}
+          {quickModeHint !== null && !needsAccessCode && !confirmingDiscard && (
+            <div role="note" className="bg-muted/50 space-y-2 rounded-lg border p-3 text-sm">
+              <p>
+                Este audio tardará unos {quickModeHint} en tu equipo. Con el modo rápido, unos
+                minutos.
+              </p>
+              <div className="flex justify-center gap-2">
+                <Button size="sm" variant="outline" onClick={onConfigureQuickMode}>
+                  Configurar modo rápido
+                </Button>
+                <Button size="sm" variant="ghost" onClick={onDismissQuickModeHint}>
+                  No, gracias
+                </Button>
+              </div>
+            </div>
           )}
           <div>
             <button

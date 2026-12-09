@@ -1,7 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type { AudioSource } from "@/core";
 import { decodeToSource } from "../web/decode";
 import { AUDIO_EXTENSIONS, isSupportedFile } from "../extensions";
@@ -57,6 +59,9 @@ export const tauriPlatform: Platform = {
   localEngine: tauriLocalEngine,
   secrets: tauriSecrets,
   storage: tauriStorage,
+  // Solo tiene permiso de lectura de texto (ver capabilities/default.json).
+  readClipboardText: () => readText(),
+  openExternal: (url) => openUrl(url),
 
   async fingerprintOf(file): Promise<Fingerprint | null> {
     if (file.kind === "file") return { size: file.file.size, lastModified: file.file.lastModified };

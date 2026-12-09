@@ -48,7 +48,7 @@ export function AccessCodeField({ value, onChange, onBlur, autoFocus }: Props) {
         >
           console.groq.com/keys
         </a>
-        . Pronto: asistente guiado.
+        .
       </p>
     </div>
   );

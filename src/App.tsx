@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Settings as SettingsIcon } from "lucide-react";
+import { QuickModeWizard } from "@/components/QuickModeWizard";
 import { FileStep } from "@/components/FileStep";
 import { MessageCard } from "@/components/MessageCard";
 import { RecentList } from "@/components/RecentList";
@@ -10,12 +11,26 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { WelcomeCard } from "@/components/WelcomeCard";
 import { Button } from "@/components/ui/button";
 import { useFileDrop } from "@/hooks/useFileDrop";
+import { useGuessedDuration } from "@/hooks/useGuessedDuration";
 import { useLocalModels } from "@/hooks/useLocalModels";
 import { usePlatform } from "@/hooks/usePlatform";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscription } from "@/hooks/useTranscription";
 import { enabledCloud } from "@/lib/cloud";
 import { overallFraction, stageLabel } from "@/lib/messages";
+import { formatDuration } from "@/core";
+
+const HINT_DISMISSED_KEY = "escriba.quickModeHintDismissed";
+/** Por encima de esta estimación local (s) se sugiere el modo rápido. */
+const HINT_MIN_SECONDS = 10 * 60;
+
+function readHintDismissed(): boolean {
+  try {
+    return localStorage.getItem(HINT_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function App() {
   const platform = usePlatform();
@@ -24,6 +39,9 @@ function App() {
   const local = useLocalModels(platform, settings.chosenModel);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusCloud, setFocusCloud] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [openMoreServices, setOpenMoreServices] = useState(false);
+  const [hintDismissed, setHintDismissed] = useState(readHintDismissed);
   // Pidiendo confirmación para empezar de cero con una transcripción a medias guardada.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
@@ -44,7 +62,32 @@ function App() {
 
   const openSettings = (cloud: boolean) => {
     setFocusCloud(cloud);
+    setOpenMoreServices(false);
     setSettingsOpen(true);
+  };
+
+  // Sugerencia del modo rápido: archivo largo, modo local y ningún servicio en la nube.
+  const guessedSec = useGuessedDuration(platform, t.file);
+  const localSecPerHour = local.estimates[local.activeModel];
+  const localEstimate =
+    guessedSec !== null && localSecPerHour !== undefined
+      ? (guessedSec / 3600) * localSecPerHour
+      : null;
+  const quickModeHint =
+    mode === "local" &&
+    !hasCode &&
+    !hintDismissed &&
+    localEstimate !== null &&
+    localEstimate > HINT_MIN_SECONDS
+      ? formatDuration(localEstimate).replace(/^~/, "")
+      : null;
+  const dismissHint = () => {
+    setHintDismissed(true);
+    try {
+      localStorage.setItem(HINT_DISMISSED_KEY, "1");
+    } catch {
+      // Sin almacenamiento: solo en esta sesión.
+    }
   };
 
   let content;
@@ -61,6 +104,7 @@ function App() {
         remainingSec={t.remainingSec}
         notice={t.notice}
         onPause={t.pause}
+        onCancel={t.cancel}
       />
     );
   } else if (t.output) {
@@ -143,6 +187,9 @@ function App() {
           onStart={() => (t.pending ? setConfirmingDiscard(true) : t.start())}
           onLanguageChange={settings.setLanguage}
           onOpenCloudSettings={() => openSettings(true)}
+          quickModeHint={quickModeHint}
+          onConfigureQuickMode={() => setWizardOpen(true)}
+          onDismissQuickModeHint={dismissHint}
         />
         <RecentList entries={t.history} onOpen={t.openHistory} onDelete={t.removeHistory} />
       </div>
@@ -176,6 +223,23 @@ function App() {
         focusCloud={focusCloud}
         historyCount={t.history.length}
         onClearHistory={t.clearAllHistory}
+        httpFetch={platform?.httpFetch}
+        onOpenWizard={() => setWizardOpen(true)}
+        openMoreServices={openMoreServices}
+      />
+      <QuickModeWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        platform={platform}
+        settings={settings}
+        local={local}
+        hasLocalEngine={hasLocalEngine}
+        onOpenMoreServices={() => {
+          setWizardOpen(false);
+          setFocusCloud(false);
+          setOpenMoreServices(true);
+          setSettingsOpen(true);
+        }}
       />
     </main>
   );

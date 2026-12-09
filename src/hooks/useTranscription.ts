@@ -481,6 +481,17 @@ export function useTranscription(
           // Liberar es de mejor esfuerzo.
         }
         abortRef.current = null;
+        if (cancelRequestedRef.current) {
+          cancelRequestedRef.current = false;
+          // El id del trabajo de esta ejecución (aunque aún no haya terminado ningún trozo).
+          const id = activeIdRef.current ?? pendingRef.current?.id;
+          setPending(null);
+          if (id) {
+            await clearActiveJob(platform.storage, id).catch((e: unknown) =>
+              console.warn("[escriba] no se pudo descartar el trabajo cancelado:", e),
+            );
+          }
+        }
         setPhase("idle");
         setJobProgress(null);
         setNotice(null);
@@ -649,6 +660,14 @@ export function useTranscription(
   /** Pausa: detiene el trabajo y conserva lo hecho (ya está guardado tras cada trozo). */
   const pause = useCallback(() => abortRef.current?.abort(), []);
 
+  /** Cancela: detiene el trabajo como pausar y, al detenerse, descarta lo guardado. */
+  const cancelRequestedRef = useRef(false);
+  const cancel = useCallback(() => {
+    if (!abortRef.current) return;
+    cancelRequestedRef.current = true;
+    abortRef.current.abort();
+  }, []);
+
   const exportFile = useCallback(
     async (kind: ExportKind) => {
       if (!platform || !output) return;
@@ -721,6 +740,7 @@ export function useTranscription(
     start,
     retry,
     pause,
+    cancel,
     pending,
     resumeNeedsFile,
     resumeMessage,
