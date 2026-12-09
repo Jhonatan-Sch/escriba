@@ -1,4 +1,4 @@
-import { FileAudio, UploadCloud } from "lucide-react";
+import { FileAudio, UploadCloud, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -26,6 +26,8 @@ interface Props {
   onConfirmStart: () => void;
   onCancelConfirm: () => void;
   onPick: () => void;
+  /** Quita el archivo elegido y vuelve a la zona de arrastrar. */
+  onClear: () => void;
   onStart: () => void;
   onLanguageChange: (code: string) => void;
   onOpenCloudSettings: () => void;
@@ -47,6 +49,7 @@ export function FileStep({
   onConfirmStart,
   onCancelConfirm,
   onPick,
+  onClear,
   onStart,
   onLanguageChange,
   onOpenCloudSettings,
@@ -76,10 +79,20 @@ export function FileStep({
       ) : (
         <div
           className={cn(
-            "bg-card space-y-5 rounded-2xl border p-8 text-center shadow-sm",
+            "bg-card relative space-y-5 rounded-2xl border p-8 text-center shadow-sm",
             hovering && "border-primary",
           )}
         >
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onClear}
+            aria-label="Quitar archivo"
+            title="Quitar archivo"
+            className="text-muted-foreground hover:text-foreground absolute top-3 right-3"
+          >
+            <X className="size-5" />
+          </Button>
           <FileAudio className="text-muted-foreground mx-auto size-10" strokeWidth={1.5} />
           <p className="text-lg font-medium break-all">{fileName}</p>
           {needsAccessCode ? (

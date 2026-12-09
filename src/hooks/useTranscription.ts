@@ -159,6 +159,13 @@ export function useTranscription(
   const [output, setOutput] = useState<TranscriptionOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  /** Pantalla breve de "cancelada" que vuelve sola al inicio, sin pedir otro clic. */
+  const [justCancelled, setJustCancelled] = useState(false);
+  useEffect(() => {
+    if (!justCancelled) return;
+    const t = setTimeout(() => setJustCancelled(false), 2000);
+    return () => clearTimeout(t);
+  }, [justCancelled]);
   const [notice, setNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -207,6 +214,7 @@ export function useTranscription(
     setOutput(null);
     setError(null);
     setCancelled(false);
+    setJustCancelled(false);
     setActionError(null);
   }, []);
 
@@ -486,6 +494,11 @@ export function useTranscription(
           // El id del trabajo de esta ejecución (aunque aún no haya terminado ningún trozo).
           const id = activeIdRef.current ?? pendingRef.current?.id;
           setPending(null);
+          // Cancelar es empezar de cero: también se suelta el archivo elegido.
+          setFile(null);
+          // Ya lo confirmó: se muestra "cancelada" unos segundos y se vuelve solo al inicio.
+          setCancelled(false);
+          setJustCancelled(true);
           if (id) {
             await clearActiveJob(platform.storage, id).catch((e: unknown) =>
               console.warn("[escriba] no se pudo descartar el trabajo cancelado:", e),
@@ -730,6 +743,7 @@ export function useTranscription(
     error,
     actionError,
     cancelled,
+    justCancelled,
     copied,
     exporting,
     remainingSec,

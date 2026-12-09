@@ -57,7 +57,14 @@ function App() {
   const loading =
     platform === null || !settings.secretsLoaded || (mode === "local" && !local.loaded);
   const showWelcome = mode === "local" && !local.activeReady;
-  const showFileStep = !loading && !t.busy && !t.output && !t.error && !t.cancelled && !showWelcome;
+  const showFileStep =
+    !loading &&
+    !t.busy &&
+    !t.output &&
+    !t.error &&
+    !t.cancelled &&
+    !t.justCancelled &&
+    !showWelcome;
   const hovering = useFileDrop(platform, showFileStep, t.selectFile);
 
   const openSettings = (cloud: boolean) => {
@@ -128,15 +135,13 @@ function App() {
         onAction={t.file ? t.retry : t.dismissMessage}
       />
     );
+  } else if (t.justCancelled) {
+    content = <MessageCard kind="info" message="Transcripción cancelada." />;
   } else if (t.cancelled) {
     content = (
       <MessageCard
         kind="info"
-        message={
-          t.pending
-            ? "Transcripción en pausa. Lo que llevas hecho está guardado: puedes continuar cuando quieras."
-            : "Transcripción cancelada."
-        }
+        message="Transcripción en pausa. Lo que llevas hecho está guardado: puedes continuar cuando quieras."
         actionLabel="Volver"
         onAction={t.dismissMessage}
       />
@@ -184,6 +189,7 @@ function App() {
           }}
           onCancelConfirm={() => setConfirmingDiscard(false)}
           onPick={t.pickFile}
+          onClear={t.reset}
           onStart={() => (t.pending ? setConfirmingDiscard(true) : t.start())}
           onLanguageChange={settings.setLanguage}
           onOpenCloudSettings={() => openSettings(true)}
