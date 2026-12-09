@@ -1,11 +1,12 @@
 # Escriba — Plan del proyecto
 
-> Estado (2026-12-06): **Fases 0, 1 y 2 completadas** (2d aplazado a la Fase 6).
-> Escritorio: transcripción local por defecto con whisper.cpp + GPU Vulkan (turbo 19x más
-> rápido en RTX 3050), modelo recomendado según el hardware, estimación de tiempo que aprende,
-> pantalla final sin tecnicismos y modo rápido en la nube (Groq). Siguiente: Fase 3.
-> Pendiente de probar: nota de voz .opus de WhatsApp.
-> Limitación conocida: puede repetirse texto en los cortes entre trozos (se resolverá cortando en silencios, Fase 3).
+> Estado (2026-12-08): **Fases 0–4 completadas → MVP publicado como
+> [v0.1.0](https://github.com/Jhonatan-Sch/escriba/releases/tag/v0.1.0)** (instalador de Windows).
+> Transcripción local por defecto (whisper.cpp + GPU Vulkan) y modo rápido en la nube con respaldo
+> automático (Groq → Cloudflare → Gemini → motor local); claves en el llavero del sistema;
+> pausar/reanudar e historial; exportación TXT, DOCX, PDF, SRT y VTT.
+> Pendientes: Puter (decidir), variantes de CPU sin AVX2, firma de código gratuita, probar nota de
+> voz .opus de WhatsApp. Siguiente: Fase 5 (pendiente de aprobación).
 
 ## 1. Visión
 
@@ -149,7 +150,7 @@ y va contra las condiciones de los proveedores).
 | 1 | ✅ Núcleo TS: Job/Chunker/Merger + 1 proveedor nube (Groq) + exportación TXT/SRT | Windows + Web |
 | 2 | ✅ Motor local whisper.cpp (descarga de modelos, GPU Vulkan, modelo según hardware) → **experiencia por defecto, sin claves** | Windows |
 | 3 | ✅ ProviderRouter con fallback + Cloudflare y Gemini + DOCX/PDF/VTT + cortes en silencios (Puter aplazado a la Fase 4) | Windows + Web |
-| 4 | Persistencia, reanudación, gestión segura de claves, **asistente "Modo rápido"**, pulido UI → **MVP** | Windows + Web |
+| 4 | ✅ Persistencia, reanudación, gestión segura de claves, **asistente "Modo rápido"**, pulido UI → **MVP** | Windows + Web |
 | 5 | Android (modelos pequeños, permisos, background) | Android |
 | 6 | Builds macOS / Linux en GitHub Actions, publicación de releases + **versión web publicada con motor local (transformers.js + WebGPU)** (aplazado desde la 2d) | macOS, Linux, Web |
 | 7 | iOS (requiere cuenta Apple para publicar) | iOS |
@@ -185,7 +186,7 @@ Política del router:
 - Modo **"Rápido en la nube"**: nube primero (Groq → Cloudflare → …); si se agotan todas las
   cuotas, el **modelo local termina el trabajo** en lugar de fallar.
 
-## 10. Fase 4 (aprobada 2026-12-08) → MVP
+## 10. Fase 4 (aprobada y completada 2026-12-08) → MVP v0.1.0
 
 | Paso | Contenido |
 | --- | --- |
@@ -195,4 +196,4 @@ Política del router:
 | 4d | **Pulido**: textos, estados vacíos, errores, accesibilidad, modo oscuro; revisión de código |
 | 4e | **Instalador de Windows** generado en GitHub Actions al publicar una versión (v0.1.0); decidir sobre la firma de código |
 
-**Nota 4e (decidido):** v0.1.0 se publica **sin firma de código**; la firma gratuita para código abierto se pedirá más adelante (de ahí el aviso de SmartScreen, explicado en el README). Instalador **NSIS por usuario** (`installMode: currentUser`, sin administrador; WebView2 con `downloadBootstrapper`). El workflow `.github/workflows/release.yml` se dispara al subir una etiqueta `v*` y crea una **release en borrador** con el instalador, para revisarla antes de publicarla. Lección del primer borrador: el instalador de CI se cerraba al arrancar (0xc000001d, instrucción ilegal) porque whisper.cpp se compilaba con `-march=native` del servidor (AVX-512). Arreglo: `GGML_NATIVE=OFF` en `src-tauri/.cargo/config.toml` (base AVX2). Mejora futura: variantes de CPU elegidas al arrancar (`GGML_BACKEND_DL` + `GGML_CPU_ALL_VARIANTS`) para procesadores sin AVX2.
+**Nota 4e (decidido):** v0.1.0 se publica **sin firma de código**; la firma gratuita para código abierto se pedirá más adelante (de ahí el aviso de SmartScreen, explicado en el README). Instalador **NSIS por usuario** (`installMode: currentUser`, sin administrador; WebView2 con `downloadBootstrapper`). El workflow `.github/workflows/release.yml` se dispara al subir una etiqueta `v*` y crea una **release en borrador** con el instalador, para revisarla antes de publicarla. Lección del primer borrador: el instalador de CI se cerraba al arrancar (0xc000001d, instrucción ilegal) porque whisper.cpp se compilaba con `-march=native` del servidor (AVX-512). Arreglo: `GGML_NATIVE=OFF` en `src-tauri/.cargo/config.toml` (base AVX2). Mejora futura: variantes de CPU elegidas al arrancar (`GGML_BACKEND_DL` + `GGML_CPU_ALL_VARIANTS`) para procesadores sin AVX2. Segunda lección: el exe dependía de `MSVCP140.dll` (Visual C++ Redistributable, ausente en un Windows recién instalado); se enlaza estática la biblioteca de C/C++ (`crt-static` + `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` con la política CMP0091). `vulkan-1.dll` ya era de carga diferida (`vulkan_guard.rs`). **v0.1.0 publicada el 2026-12-08.**
