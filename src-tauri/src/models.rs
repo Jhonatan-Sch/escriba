@@ -211,6 +211,7 @@ pub async fn download_model(
     id: String,
     on_progress: Channel<f64>,
 ) -> Result<(), String> {
+    crate::cpu::ensure_local_engine()?;
     let spec = find_model(&id)?;
     let dir = models_dir(&app)?;
     let cancel = Arc::new(AtomicBool::new(false));

@@ -34,9 +34,16 @@ function readHintDismissed(): boolean {
 
 function App() {
   const platform = usePlatform();
-  const hasLocalEngine = platform?.localEngine !== undefined;
-  const settings = useSettings(hasLocalEngine, platform?.secrets ?? null);
-  const local = useLocalModels(platform, settings.chosenModel);
+  const platformHasEngine = platform?.localEngine !== undefined;
+  const storedSettings = useSettings(platformHasEngine, platform?.secrets ?? null);
+  const local = useLocalModels(platform, storedSettings.chosenModel);
+  // Procesador sin AVX2: el motor local se trata como inexistente y el modo es siempre la nube
+  // (aunque lo guardado sea "local", por si el usuario vuelve a un equipo compatible).
+  const localUnsupported = platformHasEngine && !local.supported;
+  const hasLocalEngine = platformHasEngine && local.supported;
+  const settings = localUnsupported
+    ? { ...storedSettings, mode: "cloud" as const }
+    : storedSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusCloud, setFocusCloud] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -56,7 +63,8 @@ function App() {
   // Sin los secretos cargados no se decide el modo ni se dice que falta el código.
   const loading =
     platform === null || !settings.secretsLoaded || (mode === "local" && !local.loaded);
-  const showWelcome = mode === "local" && !local.activeReady;
+  // En un procesador sin AVX2 la bienvenida explica la situación y lleva al modo rápido.
+  const showWelcome = (mode === "local" && !local.activeReady) || (localUnsupported && !hasCode);
   const showFileStep =
     !loading &&
     !t.busy &&
@@ -176,6 +184,8 @@ function App() {
         error={local.error}
         onDownload={() => local.downloadModel(local.activeModel)}
         onCancel={local.cancelDownload}
+        unsupported={localUnsupported}
+        onSetupQuickMode={() => setWizardOpen(true)}
         onUseCloud={() => {
           settings.setMode("cloud");
           openSettings(true);
@@ -271,6 +281,7 @@ function App() {
         settings={settings}
         local={local}
         hasLocalEngine={hasLocalEngine}
+        localUnsupported={localUnsupported}
         hasHttpFetch={platform?.httpFetch !== undefined}
         busy={t.busy}
         focusCloud={focusCloud}

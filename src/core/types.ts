@@ -70,6 +70,11 @@ export interface HardwareInfo {
   ramMB: number;
   /** GPU que usaría el motor local, o null si solo hay CPU. */
   gpu: { name: string; vramMB: number; dedicated: boolean } | null;
+  /**
+   * `false` si el procesador no puede ejecutar el motor local (sin AVX2). Ausente = se asume
+   * que sí (p. ej. datos de una versión anterior).
+   */
+  localEngineSupported?: boolean;
 }
 
 /** Opciones de una llamada a `Provider.transcribe`. */

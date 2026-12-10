@@ -24,6 +24,8 @@ pub struct HardwareInfo {
     #[serde(rename = "ramMB")]
     pub ram_mb: u64,
     pub gpu: Option<GpuInfo>,
+    /// `false` si el procesador no tiene AVX2 y compañía: el motor local no se puede usar.
+    pub local_engine_supported: bool,
 }
 
 #[cfg(windows)]
@@ -89,7 +91,8 @@ fn cpu_cores() -> usize {
 }
 
 fn detect_gpu() -> Option<GpuInfo> {
-    if !crate::whisper::gpu_usable() {
+    // Sin soporte de CPU no se toca ggml (ni siquiera para enumerar GPU).
+    if !crate::cpu::cpu_supports_local_engine() || !crate::whisper::gpu_usable() {
         return None;
     }
     crate::whisper::pick_gpu_full().map(|(_, g)| GpuInfo {
@@ -105,6 +108,7 @@ pub fn detect() -> HardwareInfo {
         cpu_cores: cpu_cores(),
         ram_mb: total_ram_mb(),
         gpu: detect_gpu(),
+        local_engine_supported: crate::cpu::cpu_supports_local_engine(),
     }
 }
 
@@ -129,10 +133,12 @@ mod tests {
                 vram_mb: 4096,
                 dedicated: true,
             }),
+            local_engine_supported: true,
         };
         let v = serde_json::to_value(&hw).unwrap();
         assert_eq!(v["cpuCores"], 4);
         assert_eq!(v["ramMB"], 8000);
+        assert_eq!(v["localEngineSupported"], true);
         assert_eq!(v["gpu"]["vramMB"], 4096);
         assert_eq!(v["gpu"]["dedicated"], true);
         let none = serde_json::to_value(HardwareInfo { gpu: None, ..hw }).unwrap();

@@ -53,6 +53,14 @@ describe("describeError", () => {
     expect(describeError(new FatalProviderError("x", "local"))).toContain("en tu equipo");
     expect(describeError("cualquier cosa")).toBe("Algo salió mal. Inténtalo de nuevo.");
   });
+  it("sin motor local no sugiere descargarlo ni usar 'En este equipo'", () => {
+    const none = new AllProvidersFailedError("x", []);
+    expect(describeError(none, { hasLocalEngine: false })).not.toContain("motor");
+    const transient = new AllProvidersFailedError("x", [
+      { providerId: "groq", error: new TransientError("x", "groq") },
+    ]);
+    expect(describeError(transient, { hasLocalEngine: false })).not.toContain("En este equipo");
+  });
   it("conserva el aviso de archivo demasiado grande", () => {
     const msg = "El archivo supera los 500 MB: usa la app de escritorio.";
     expect(describeError(new AudioReadError(new Error(msg)))).toBe(msg);

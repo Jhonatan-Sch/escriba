@@ -95,7 +95,8 @@ export const tauriLocalEngine: LocalEngine = {
 
 /** Motor que usa whisper.cpp en esta máquina (solo escritorio; no forma parte de `LocalEngine`). */
 export interface LocalEngineInfo {
-  backend: "vulkan" | "cpu";
+  /** `"unsupported"`: el procesador no tiene AVX2 y el motor local no se puede usar. */
+  backend: "vulkan" | "cpu" | "unsupported";
   device: string | null;
 }
 
@@ -106,6 +107,7 @@ export function getLocalEngineInfo(): Promise<LocalEngineInfo> {
 
 /** Texto para mostrar: "Usa: tarjeta gráfica (NVIDIA GeForce RTX 3050)" o "Usa: procesador". */
 export function describeLocalEngine(info: LocalEngineInfo): string {
+  if (info.backend === "unsupported") return "No disponible en este procesador";
   if (info.backend !== "vulkan") return "Usa: procesador";
   return info.device ? `Usa: tarjeta gráfica (${info.device})` : "Usa: tarjeta gráfica";
 }

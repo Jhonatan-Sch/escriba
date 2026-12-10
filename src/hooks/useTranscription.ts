@@ -46,6 +46,7 @@ import {
   type HistoryEntry,
 } from "@/lib/jobStore";
 import { languageName } from "@/lib/languages";
+import { includeLocalProvider } from "@/lib/localSupport";
 import { loadPdfFonts } from "@/lib/pdfFonts";
 import { loadRtf, saveRtf } from "@/lib/rtf";
 import type { FileRef, Platform } from "@/platform";
@@ -149,7 +150,8 @@ export function useTranscription(
   const { mode, language, apiKey, cloudflareAccountId, cloudflareToken } = settings;
   const { geminiApiKey, geminiConsent, saveHistory } = settings;
   const { activeModel, activeReady, backend, hardware, refreshEngineInfo, notifyRtfSaved } = local;
-  const localEngine = platform?.localEngine;
+  // Sin soporte de procesador se trata como si la plataforma no tuviera motor local.
+  const localEngine = local.supported ? platform?.localEngine : undefined;
   const httpFetch = platform?.httpFetch;
 
   const [file, setFile] = useState<FileRef | null>(null);
@@ -362,7 +364,10 @@ export function useTranscription(
             );
           }
         }
-        if (localEngine && (mode === "local" || activeReady)) {
+        if (
+          localEngine &&
+          includeLocalProvider({ hasLocalEngine: true, supported: true, mode, activeReady })
+        ) {
           providers.push(localEngine.createProvider(activeModel));
         }
         console.info(

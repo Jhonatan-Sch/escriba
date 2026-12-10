@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod cpu;
 pub mod hardware;
 pub mod models;
 pub mod secrets;

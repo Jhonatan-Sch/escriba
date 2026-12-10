@@ -114,12 +114,19 @@ pub fn parse_wav(bytes: &[u8]) -> Result<Vec<f32>, String> {
 /// Motor realmente usado por whisper.cpp.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct EngineInfo {
-    /// `"vulkan"` o `"cpu"`.
+    /// `"vulkan"`, `"cpu"` o `"unsupported"` (el procesador no tiene AVX2: sin motor local).
     pub backend: &'static str,
     pub device: Option<String>,
 }
 
 impl EngineInfo {
+    fn unsupported() -> Self {
+        Self {
+            backend: "unsupported",
+            device: None,
+        }
+    }
+
     fn cpu() -> Self {
         Self {
             backend: "cpu",
@@ -170,6 +177,10 @@ unsafe extern "C" fn log_callback(
 
 /// Enruta los logs de whisper.cpp y ggml (una sola vez).
 pub fn install_logging() {
+    // Instalar el callback ya toca ggml: sin soporte de CPU no se hace nada.
+    if !crate::cpu::cpu_supports_local_engine() {
+        return;
+    }
     LOG_HOOK.call_once(|| {
         // SAFETY: el callback no entra en pánico ni retorna a C con unwinding.
         unsafe { whisper_rs::set_log_callback(Some(log_callback), std::ptr::null_mut()) };
@@ -198,6 +209,9 @@ pub(crate) struct GpuCandidate {
 
 /// ¿Esta build puede usar GPU en este equipo? (con la instalación de logs ya hecha).
 pub(crate) fn gpu_usable() -> bool {
+    if !crate::cpu::cpu_supports_local_engine() {
+        return false;
+    }
     install_logging();
     gpu_supported()
 }
@@ -211,6 +225,9 @@ fn pick_gpu() -> Option<(i32, String)> {
 /// que normalmente es 0, pero se calcula explícitamente por si cambia.
 pub(crate) fn pick_gpu_full() -> Option<(i32, GpuCandidate)> {
     use whisper_rs::whisper_rs_sys as sys;
+    if !crate::cpu::cpu_supports_local_engine() {
+        return None;
+    }
     const TYPE_GPU: i64 = 1; // GGML_BACKEND_DEVICE_TYPE_GPU (dedicada)
     const TYPE_IGPU: i64 = 2; // GGML_BACKEND_DEVICE_TYPE_IGPU (integrada)
     let mut gpus: Vec<GpuCandidate> = Vec::new();
@@ -247,6 +264,9 @@ pub(crate) fn pick_gpu_full() -> Option<(i32, GpuCandidate)> {
 
 /// Motor que se usaría ahora mismo (sin cargar ningún modelo).
 fn probe_engine() -> EngineInfo {
+    if !crate::cpu::cpu_supports_local_engine() {
+        return EngineInfo::unsupported();
+    }
     install_logging();
     if gpu_supported()
         && let Some((_, name)) = pick_gpu()
@@ -262,6 +282,7 @@ fn probe_engine() -> EngineInfo {
 /// Carga un modelo ggml. Con `want_gpu` intenta Vulkan (GPU dedicada preferida) y, si no hay
 /// GPU/driver o la carga falla, reintenta en CPU. Devuelve también el motor realmente usado.
 pub fn load_context(path: &Path, want_gpu: bool) -> Result<(WhisperContext, EngineInfo), String> {
+    crate::cpu::ensure_local_engine()?;
     install_logging();
     let err = |e| format!("No se pudo cargar el modelo (¿archivo dañado?): {e}");
     if want_gpu
@@ -404,6 +425,7 @@ fn header(req: &Request<'_>, name: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub fn local_load_chunk(state: State<'_, WhisperState>, req: Request<'_>) -> Result<(), String> {
+    crate::cpu::ensure_local_engine()?;
     let request_id = header(&req, "x-request-id")?;
     let InvokeBody::Raw(bytes) = req.body() else {
         return Err("Se esperaba el audio como cuerpo binario.".into());
@@ -428,6 +450,7 @@ pub async fn transcribe_local(
     language: Option<String>,
     on_progress: Channel<f64>,
 ) -> Result<LocalResult, String> {
+    crate::cpu::ensure_local_engine()?;
     let spec = models::find_model(&model_id)?;
     let path = models::model_path(&models::models_dir(&app)?, spec);
     if !path.is_file() {
@@ -480,14 +503,20 @@ pub async fn transcribe_local(
 #[tauri::command]
 pub async fn local_engine_info() -> Result<EngineInfo, String> {
     // Enumerar dispositivos inicializa Vulkan (cientos de ms la primera vez): fuera del hilo UI.
-    tauri::async_runtime::spawn_blocking(|| {
-        if let Some(info) = ENGINE.lock().ok().and_then(|e| e.clone()) {
-            return info;
-        }
-        probe_engine()
-    })
-    .await
-    .map_err(|e| format!("No se pudo consultar el motor local: {e}"))
+    tauri::async_runtime::spawn_blocking(engine_info_now)
+        .await
+        .map_err(|e| format!("No se pudo consultar el motor local: {e}"))
+}
+
+/// Cuerpo de `local_engine_info`. Sin soporte de CPU devuelve `"unsupported"` sin tocar ggml.
+pub fn engine_info_now() -> EngineInfo {
+    if !crate::cpu::cpu_supports_local_engine() {
+        return EngineInfo::unsupported();
+    }
+    if let Some(info) = ENGINE.lock().ok().and_then(|e| e.clone()) {
+        return info;
+    }
+    probe_engine()
 }
 
 #[tauri::command]

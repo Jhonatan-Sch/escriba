@@ -7,6 +7,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Cambiado
+
+- En procesadores sin AVX2 la app ya no se cierra al arrancar: el motor local se desactiva con un
+  aviso amable y todo se ofrece por el modo rápido en la nube, que funciona en cualquier
+  procesador de 64 bits. Se comprueba el procesador antes de tocar whisper.cpp/ggml.
+
 ## [0.1.0] - 2026-12-08
 
 Primera versión pública (MVP) para Windows 10/11 de 64 bits.

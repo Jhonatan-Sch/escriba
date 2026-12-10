@@ -42,8 +42,9 @@ Solo para Windows por ahora. No necesitas saber programar.
 3. Haz doble clic en el archivo y sigue el asistente. Se instala solo para tu usuario y no pide
    permisos de administrador.
 
-**Requisitos:** Windows 10 u 11 de 64 bits, con un procesador compatible con AVX2 (casi todos los
-fabricados desde 2013; algunos Celeron y Pentium económicos no lo son). Escriba usa WebView2, que
+**Requisitos:** Windows 10 u 11 de 64 bits. El motor local requiere un procesador con AVX2 (casi
+todos los fabricados desde 2013; algunos Celeron y Pentium económicos no lo son); el modo rápido
+(nube) funciona en cualquier procesador de 64 bits. Escriba usa WebView2, que
 ya viene con Windows 11 y con casi todos los Windows 10 actualizados; si falta, el instalador lo
 descarga e instala solo (necesita conexión a internet en ese momento).
 

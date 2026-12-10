@@ -42,13 +42,18 @@ export function describeError(e: unknown, ctx: ErrorContext = {}): string {
     const causes = e.causes.map((c) => c.error);
     const base = "No pudimos completar la transcripción ni en la nube ni en tu equipo.";
     if (causes.length === 0) {
+      if (ctx.hasLocalEngine === false) {
+        return "No hay ninguna opción para transcribir ahora. Añade un código de acceso en Ajustes.";
+      }
       return "No hay ninguna opción para transcribir ahora. Añade un código de acceso o descarga el motor de tu equipo en Ajustes.";
     }
     if (causes.some((c) => c instanceof AuthError)) {
       return `${base} El código de acceso no es válido: revísalo en Ajustes.`;
     }
     if (causes.some((c) => c instanceof TransientError)) {
-      return `${base} Comprueba tu conexión a internet o usa la opción "En este equipo".`;
+      return ctx.hasLocalEngine === false
+        ? `${base} Comprueba tu conexión a internet e inténtalo de nuevo.`
+        : `${base} Comprueba tu conexión a internet o usa la opción "En este equipo".`;
     }
     return `${base} Inténtalo de nuevo o prueba con otro archivo.`;
   }

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import type { LocalModels } from "@/hooks/useLocalModels";
 import type { Mode, Settings } from "@/hooks/useSettings";
+import { LOCAL_UNSUPPORTED_NOTE } from "@/lib/localSupport";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   settings: Settings;
   local: LocalModels;
   hasLocalEngine: boolean;
+  /** Hay motor local en la plataforma, pero el procesador no lo admite (sin AVX2). */
+  localUnsupported?: boolean;
   /** La plataforma tiene un `fetch` sin CORS (escritorio): habilita Cloudflare. */
   hasHttpFetch: boolean;
   /** Bloquea cambios que afectarían a un trabajo en curso. */
@@ -79,6 +82,7 @@ export function SettingsSheet({
   settings,
   local,
   hasLocalEngine,
+  localUnsupported = false,
   hasHttpFetch,
   busy,
   focusCloud,
@@ -113,7 +117,12 @@ export function SettingsSheet({
             <h3 id="where-title" className="font-medium">
               Dónde transcribir
             </h3>
-            {!hasLocalEngine && (
+            {localUnsupported && (
+              <p role="note" className="text-muted-foreground text-sm">
+                {LOCAL_UNSUPPORTED_NOTE}
+              </p>
+            )}
+            {!hasLocalEngine && !localUnsupported && (
               <p className="text-muted-foreground text-sm">
                 La transcripción en tu equipo estará disponible pronto en la versión web; usa la app
                 de escritorio.

@@ -6,6 +6,7 @@ import {
   type HardwareInfo,
   type ModelRecommendation,
 } from "@/core";
+import { isLocalEngineSupported } from "@/lib/localSupport";
 import { loadRtf } from "@/lib/rtf";
 import type { LocalModelInfo, Platform } from "@/platform";
 
@@ -23,6 +24,8 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
   const [loaded, setLoaded] = useState(false);
   const [engineLabel, setEngineLabel] = useState<string | null>(null);
   const [backend, setBackend] = useState<Backend | null>(null);
+  // El motor informa "unsupported" (por si `hardware_info` falló pero el motor sí respondió).
+  const [engineUnsupported, setEngineUnsupported] = useState(false);
   const [download, setDownload] = useState<{ id: string; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
@@ -63,6 +66,7 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
         m.getLocalEngineInfo().then((info) => {
           setEngineLabel(m.describeLocalEngine(info));
           setBackend(info.backend === "vulkan" ? "gpu" : "cpu");
+          setEngineUnsupported(info.backend === "unsupported");
         }),
       )
       .catch(() => {
@@ -79,7 +83,9 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
   /** Modelo en uso: el elegido a mano, o el recomendado, o uno básico por defecto. */
   const activeModel = chosenModel ?? recommendation?.modelId ?? DEFAULT_MODEL;
   const activeInfo = models.find((m) => m.id === activeModel) ?? null;
-  const activeReady = activeInfo?.downloaded ?? false;
+  /** El procesador admite el motor local (si no, se trata como si no hubiera motor). */
+  const supported = isLocalEngineSupported(hardware, engineUnsupported ? "unsupported" : null);
+  const activeReady = supported && (activeInfo?.downloaded ?? false);
 
   const estimates = useMemo(() => {
     void rtfVersion;
@@ -93,7 +99,7 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
 
   const downloadModel = useCallback(
     async (id: string) => {
-      if (!localEngine || downloadAbortRef.current) return;
+      if (!localEngine || !supported || downloadAbortRef.current) return;
       const controller = new AbortController();
       downloadAbortRef.current = controller;
       setError(null);
@@ -114,7 +120,7 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
         await refreshModels();
       }
     },
-    [localEngine, refreshModels],
+    [localEngine, supported, refreshModels],
   );
 
   const cancelDownload = useCallback(() => downloadAbortRef.current?.abort(), []);
@@ -136,6 +142,7 @@ export function useLocalModels(platform: Platform | null, chosenModel: string | 
     models,
     hardware,
     loaded,
+    supported,
     engineLabel,
     backend,
     recommendation,
