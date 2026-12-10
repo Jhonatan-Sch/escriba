@@ -7,7 +7,7 @@
 > pausar/reanudar e historial; exportación TXT, DOCX, PDF, SRT y VTT. En CPU sin AVX2 el motor
 > local se desactiva y se usa la nube.
 > Pendientes: solicitar la firma gratuita a SignPath Foundation (Puter descartado el 2026-12-09).
-> Fase 5 (Android) pendiente de aprobación.
+> Fase 5 (Android) aprobada (sección 12); desarrollo desde el 2026-12-10.
 
 ## 1. Visión
 
@@ -215,3 +215,19 @@ Política del router:
 
 **Nota:** ninguna firma elimina el aviso de SmartScreen al instante; la reputación se acumula con
 el tiempo ([fuente](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
+
+## 12. Fase 5: Android (plan aprobado 2026-12-09; desarrollo desde el 2026-12-10) → v0.2.0
+
+| Paso | Contenido |
+| --- | --- |
+| 5a | **Herramientas y primera versión en un móvil real**: Android Studio, SDK, NDK, JDK y destinos de Rust para Android. Pruebas por USB en un teléfono físico (el emulador es demasiado pesado con 7,7 GB de RAM) |
+| 5b | **Modo nube en Android**: selección de archivos (`content://`), códigos en el almacén cifrado de Android, interfaz táctil para pantallas de ~360 px |
+| 5c | **Motor local en el móvil** (whisper.cpp para ARM, modelos base/tiny, solo CPU). **Fuera de la primera versión**: se hará después si se complica |
+| 5d | **"Compartir con Escriba"** desde otras apps (p. ej. notas de voz de WhatsApp) y que Android no corte los trabajos largos (servicio en primer plano, en Kotlin) |
+| 5e | **APK firmado en GitHub Actions** y publicación de la **v0.2.0** (Android + Windows). Después, solicitar la firma a SignPath Foundation |
+
+**Decisiones (2026-12-09):**
+- Versión mínima: **Android 7 (API 24)**, la mínima de Tauri 2. Teléfono de pruebas del autor: **realme 7 Pro**.
+- Distribución: **APK en GitHub Releases** (gratis). Google Play queda para más adelante.
+- Primera versión: **5a + 5b + 5d**; 5c después.
+- Firma de Windows: se solicita a SignPath con la v0.2.0, cuando el proyecto tenga tres versiones publicadas. La verificación en dos pasos de GitHub ya está activa.
