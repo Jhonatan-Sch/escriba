@@ -1,6 +1,6 @@
 [package]
 name = "escriba"
-version = "0.1.0"
+version = "0.1.1"
 description = "Escriba: transcripción de audio y video a texto"
 authors = ["Escriba contributors"]
 edition = "2024"

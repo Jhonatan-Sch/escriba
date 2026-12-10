@@ -7,6 +7,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
 ### Cambiado
 
 - En procesadores sin AVX2 la app ya no se cierra al arrancar: el motor local se desactiva con un
@@ -23,6 +25,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Documentación
 
 - Capturas de pantalla en el README.
+
+### Notas
+
+- Comprobado con Intel SDE emulando procesadores Sandy Bridge (sin AVX2) y Nehalem (sin AVX).
+- El motor local sigue necesitando AVX2. El instalador sigue sin firmar.
 
 ## [0.1.0] - 2026-12-08
 
@@ -50,5 +57,6 @@ Primera versión pública (MVP) para Windows 10/11 de 64 bits.
 - El instalador **no está firmado**, por lo que Windows SmartScreen puede mostrar un aviso.
 - Requiere un procesador con AVX2.
 
-[Unreleased]: https://github.com/Jhonatan-Sch/escriba/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Jhonatan-Sch/escriba/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Jhonatan-Sch/escriba/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jhonatan-Sch/escriba/releases/tag/v0.1.0
