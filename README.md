@@ -13,7 +13,10 @@
 
 </div>
 
-<!-- Captura: añadir docs/screenshot.png -->
+<p align="center">
+  <img src="docs/screenshots/inicio.png" width="49%" alt="Pantalla de inicio de Escriba: zona para arrastrar un audio o video y selector de idioma">
+  <img src="docs/screenshots/resultado.png" width="49%" alt="Resultado de una transcripción en Escriba, con botones para copiar y guardar como Word, PDF o subtítulos">
+</p>
 
 Escriba convierte grabaciones, reuniones, clases o videos en texto. Por defecto trabaja **en tu
 equipo**, sin cuentas ni claves. Si quieres más velocidad, puedes activar el **modo rápido** con

@@ -57,7 +57,7 @@ export function ResultView({
   const hasText = output.paragraphs.length > 0;
   return (
     <section className="space-y-4">
-      <div className="bg-card max-h-[28rem] min-h-48 overflow-y-auto rounded-2xl border p-6 shadow-sm">
+      <div className="bg-card max-h-[max(12rem,calc(100dvh-16rem))] min-h-48 overflow-y-auto rounded-2xl border p-6 shadow-sm">
         <div className="space-y-4 text-base leading-relaxed select-text">
           {hasText ? (
             output.paragraphs.map((p, i) => <p key={i}>{p}</p>)

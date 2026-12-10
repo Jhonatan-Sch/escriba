@@ -159,7 +159,7 @@ export function FileStep({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">Detectar idioma automáticamente</SelectItem>
+              <SelectItem value="auto">Detectar automáticamente</SelectItem>
               {Object.entries(LANGUAGE_NAMES).map(([code, name]) => (
                 <SelectItem key={code} value={code}>
                   {name}

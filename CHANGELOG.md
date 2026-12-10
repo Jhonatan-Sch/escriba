@@ -12,6 +12,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - En procesadores sin AVX2 la app ya no se cierra al arrancar: el motor local se desactiva con un
   aviso amable y todo se ofrece por el modo rápido en la nube, que funciona en cualquier
   procesador de 64 bits. Se comprueba el procesador antes de tocar whisper.cpp/ggml.
+- La vista del resultado aprovecha toda la altura de la ventana.
+- La opción de idioma automático se llama "Detectar automáticamente" y ya no se corta.
+
+### Corregido
+
+- El idioma detectado en la nube aparecía en inglés ("Spanish"); ahora se muestra en español en la
+  app y en los documentos exportados, también para idiomas fuera de la lista.
+
+### Documentación
+
+- Capturas de pantalla en el README.
 
 ## [0.1.0] - 2026-12-08
 
