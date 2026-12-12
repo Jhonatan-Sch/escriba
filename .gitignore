@@ -30,3 +30,4 @@ Thumbs.db
 *.local
 .claude/settings.local.json
 *.tsbuildinfo
+/~
