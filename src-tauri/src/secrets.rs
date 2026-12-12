@@ -3,7 +3,12 @@
 //!
 //! Solo se aceptan los nombres de una lista blanca: así la interfaz web no puede usar estos
 //! comandos para leer o escribir entradas arbitrarias del llavero.
+//!
+//! En Android, `keyring` 3.6.3 no trae backend de KeyStore: se usa un stub en memoria
+//! (las claves no sobreviven al cierre de la app). El cifrado real con Android Keystore
+//! se implementa en la 5b.
 
+#[cfg(not(target_os = "android"))]
 use keyring::Entry;
 
 /// Servicio bajo el que se guardan las entradas en el llavero.
@@ -12,7 +17,7 @@ const SERVICE: &str = "escriba";
 /// Nombres permitidos (los mismos que usa la interfaz).
 const ALLOWED: [&str; 3] = ["groqApiKey", "cloudflareToken", "geminiApiKey"];
 
-/// Nombre solo para la prueba real con el llavero (no existe fuera de los tests).
+/// Nombre solo para la prueba real con el llavero/stub (no existe fuera de los tests).
 #[cfg(test)]
 const TEST_NAME: &str = "__prueba_llavero__";
 
@@ -37,12 +42,16 @@ fn validate(name: &str) -> Result<(), String> {
     }
 }
 
+// ---------------------------------------------------------------- Implementación real
+
+#[cfg(not(target_os = "android"))]
 fn entry(name: &str) -> Result<Entry, String> {
     validate(name)?;
     Entry::new(SERVICE, name)
         .map_err(|e| format!("No se pudo acceder al almacén seguro del sistema: {e}"))
 }
 
+#[cfg(not(target_os = "android"))]
 fn get(name: &str) -> Result<Option<String>, String> {
     match entry(name)?.get_password() {
         Ok(v) => Ok(Some(v)),
@@ -53,12 +62,14 @@ fn get(name: &str) -> Result<Option<String>, String> {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn set(name: &str, value: &str) -> Result<(), String> {
     entry(name)?
         .set_password(value)
         .map_err(|e| format!("No se pudo guardar en el almacén seguro del sistema: {e}"))
 }
 
+#[cfg(not(target_os = "android"))]
 fn delete(name: &str) -> Result<(), String> {
     match entry(name)?.delete_credential() {
         // Borrar algo que no existe no es un error.
@@ -68,6 +79,47 @@ fn delete(name: &str) -> Result<(), String> {
         )),
     }
 }
+
+// ---------------------------------------------------------------- Stub Android (5a)
+
+/// Almacén temporal solo en memoria para Android (5a): sin backend de KeyStore en keyring 3.6.3.
+#[cfg(target_os = "android")]
+fn store() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static STORE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+#[cfg(target_os = "android")]
+fn get(name: &str) -> Result<Option<String>, String> {
+    validate(name)?;
+    let map = store()
+        .lock()
+        .map_err(|e| format!("No se pudo acceder al almacén temporal: {e}"))?;
+    Ok(map.get(name).cloned())
+}
+
+#[cfg(target_os = "android")]
+fn set(name: &str, value: &str) -> Result<(), String> {
+    validate(name)?;
+    let mut map = store()
+        .lock()
+        .map_err(|e| format!("No se pudo acceder al almacén temporal: {e}"))?;
+    map.insert(name.to_string(), value.to_string());
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn delete(name: &str) -> Result<(), String> {
+    validate(name)?;
+    let mut map = store()
+        .lock()
+        .map_err(|e| format!("No se pudo acceder al almacén temporal: {e}"))?;
+    map.remove(name);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- Comandos Tauri
 
 /// Lee un secreto. `None` si no existe.
 #[tauri::command]
@@ -115,10 +167,10 @@ mod tests {
         assert!(secret_delete("x".into()).is_err());
     }
 
-    /// Prueba real contra el llavero del sistema:
+    /// Prueba real contra el llavero del sistema (o el stub en Android):
     /// `cargo test llavero_real -- --ignored --nocapture`. No deja entradas al terminar.
     #[test]
-    #[ignore = "usa el llavero real del sistema"]
+    #[ignore = "usa el llavero real del sistema (o el stub en Android)"]
     fn llavero_real_set_get_delete() {
         delete(TEST_NAME).unwrap();
         assert_eq!(get(TEST_NAME).unwrap(), None);

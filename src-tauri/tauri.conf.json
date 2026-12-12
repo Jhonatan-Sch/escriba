@@ -41,8 +41,8 @@
       "icons/icon.ico"
     ],
     "android": {
-      "keep_alive": false,
-      "package_name_prefix": "io.github.escriba"
+      "minSdkVersion": 24,
+      "versionCode": 1
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
