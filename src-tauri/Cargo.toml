@@ -52,6 +52,11 @@ keyring = { version = "3.6.3", default-features = false, features = ["apple-nati
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
+# Android: KeyStore del sistema (backend nativo). Nota: en Android es opcional;
+# el modo nube por defecto funciona sin esto si el usuario no guarda claves locales.
+[target.'cfg(target_os = "android")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["android-native"] }
+
 # En desarrollo, las dependencias (whisper.cpp, symphonia, rubato) se compilan optimizadas:
 # sin esto, transcribir y decodificar es >10x más lento en `tauri dev`. Nuestro código
 # sigue en modo debug, así que recompilarlo sigue siendo rápido.
